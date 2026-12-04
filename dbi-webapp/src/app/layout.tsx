@@ -13,6 +13,8 @@ export const metadata: Metadata = {
   description: "Hệ thống đánh giá năng lực chuyển đổi số - DK Pharma",
   icons: {
     icon: "/dkpharmalogo.png",
+    shortcut: "/dkpharmalogo.png",
+    apple: "/dkpharmalogo.png",
   },
 };
 
