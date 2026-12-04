@@ -1,0 +1,35 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dbi-app:latest
+    container_name: dbi-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      NODE_ENV: production
+      PORT: ${PORT:-5001}
+      UPLOAD_DIR: /workspace/dbi-webapp/uploads/evidences
+    ports:
+      - "${PORT:-5001}:${PORT:-5001}"
+    volumes:
+      - dbi_uploads:/workspace/dbi-webapp/uploads/evidences
+    networks:
+      - chamcong_default
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${PORT:-5001}/login >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+volumes:
+  dbi_uploads:
+
+networks:
+  chamcong_default:
+    external: true
