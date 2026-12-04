@@ -1,0 +1,33 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: dbi_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: dbi_root_password
+      MYSQL_DATABASE: dbi_enterprise
+      MYSQL_USER: dbi_user
+      MYSQL_PASSWORD: dbi_password
+    ports:
+      - "3306:3306"
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  minio:
+    image: minio/minio:latest
+    container_name: dbi_minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: dbi_minio_admin
+      MINIO_ROOT_PASSWORD: dbi_minio_password
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+volumes:
+  mysql_data:
+  minio_data:

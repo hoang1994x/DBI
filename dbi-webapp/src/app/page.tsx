@@ -1,0 +1,403 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import AppShell from "@/components/AppShell";
+import {
+  Radar,
+  RadarChart,
+  PolarGrid,
+  PolarAngleAxis,
+  PolarRadiusAxis,
+  ResponsiveContainer,
+  Legend,
+  Tooltip,
+} from "recharts";
+import { Award, CheckCircle2, Clock, AlertTriangle, Download } from "lucide-react";
+
+interface PillarStat {
+  id: number;
+  code: string;
+  name: string;
+  weight: number;
+  totalCriteria: number;
+  applicableCount: number;
+  lockedCount: number;
+  naCount: number;
+  avgSelf: number | null;
+  avgFinal: number | null;
+  avgTarget2027: number | null;
+  avgTarget2030: number | null;
+}
+
+interface DashboardData {
+  cycle: {
+    id: number;
+    code: string;
+    name: string;
+    scope: string;
+    status: string;
+    evidencePeriod: string | null;
+    targetPhases?: Record<string, number> | null;
+  } | null;
+  summary: {
+    totalCriteria: number;
+    lockedCount: number;
+    naApprovedCount: number;
+    inProgressCount: number;
+    dbiOfficial: number | null;
+    dbiProvisional: number | null;
+    maturityLevel: string;
+    capaCount: number;
+    openCapaCount: number;
+    statusCounts: Record<string, number>;
+  } | null;
+  pillars: PillarStat[];
+  heatmap?: Array<{
+    code: string;
+    name: string;
+    pillarAvgs: Record<string, number | null>;
+  }>;
+  topGaps?: Array<{
+    assessmentId: number;
+    criterionId: number;
+    code: string;
+    name: string;
+    pillarCode: string;
+    pillarWeight: number;
+    currentScore: number;
+    target2027: number;
+    gap: number;
+    priorityScore: number;
+  }>;
+}
+
+export default function DashboardPage() {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/dashboard")
+      .then((r) => r.json())
+      .then((d) => {
+        setData(d);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+  }, []);
+
+  const milestoneEntries =
+    data?.cycle?.targetPhases && typeof data.cycle.targetPhases === "object"
+      ? Object.entries(data.cycle.targetPhases)
+          .filter(([k, v]) => k.trim() !== "" && Number.isFinite(Number(v)))
+          .sort(([a], [b]) => a.localeCompare(b))
+      : [];
+
+  const radarMilestones =
+    milestoneEntries.length > 0
+      ? milestoneEntries.map(([year, val]) => ({
+          key: `Mục tiêu ${year}`,
+          value: Number(val),
+        }))
+      : [
+          { key: "Mục tiêu 2027", value: null as number | null },
+          { key: "Mục tiêu 2030", value: null as number | null },
+        ];
+
+  const MILESTONE_COLORS = ["#f59e0b", "#10b981", "#8b5cf6", "#ec4899", "#06b6d4"];
+
+  const radarData =
+    data?.pillars.map((p) => {
+      const point: Record<string, string | number> = {
+        pillar: p.code,
+        fullName: p.name,
+        "Hiện trạng": p.avgFinal ?? p.avgSelf ?? 0,
+      };
+      if (milestoneEntries.length > 0) {
+        for (const m of radarMilestones) {
+          point[m.key] = m.value ?? 0;
+        }
+      } else {
+        point["Mục tiêu 2027"] = p.avgTarget2027 ?? 3;
+        point["Mục tiêu 2030"] = p.avgTarget2030 ?? 4;
+      }
+      return point;
+    }) || [];
+
+  return (
+    <AppShell>
+      {loading ? (
+        <div className="text-slate-500">Đang tải dữ liệu tổng hợp...</div>
+      ) : !data?.cycle ? (
+        <div className="bg-white p-8 rounded-xl border border-slate-200 text-center text-slate-600">
+          Chưa có đợt đánh giá nào. Vui lòng tạo đợt đánh giá hoặc chạy seed dữ liệu.
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* Header */}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">
+                Đợt đánh giá: {data.cycle.code} • {data.cycle.scope}
+              </div>
+              <h1 className="text-2xl font-bold text-slate-900 mt-0.5">
+                {data.cycle.name}
+              </h1>
+            </div>
+            <div className="flex items-center gap-2">
+              <a
+                href={`/api/export/excel?cycleId=${data.cycle.id}`}
+                className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" /> Xuất Excel
+              </a>
+              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                Trạng thái: {data.cycle.status}
+              </span>
+            </div>
+          </div>
+
+          {/* KPI Cards */}
+          {data.summary && (
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>ĐIỂM DBI HIỆN TRẠNG</span>
+                  <Award className="w-4 h-4 text-blue-600" />
+                </div>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-3xl font-bold text-slate-900">
+                    {data.summary.dbiOfficial ?? data.summary.dbiProvisional ?? "—"}
+                  </span>
+                  <span className="text-xs text-slate-500">/ 5.0</span>
+                </div>
+                <div className="mt-1 text-xs font-medium text-blue-700">
+                  {data.summary.maturityLevel}
+                  {data.summary.dbiOfficial === null && " (Tạm tính)"}
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>ĐÃ CHỐT / N/A HỢP LỆ</span>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                </div>
+                <div className="mt-2 text-3xl font-bold text-slate-900">
+                  {data.summary.lockedCount + data.summary.naApprovedCount}
+                  <span className="text-base font-normal text-slate-400">
+                    {" "}
+                    / {data.summary.totalCriteria}
+                  </span>
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  Chốt: {data.summary.lockedCount} • N/A: {data.summary.naApprovedCount}
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>ĐANG XỬ LÝ / CHỜ DUYỆT</span>
+                  <Clock className="w-4 h-4 text-amber-600" />
+                </div>
+                <div className="mt-2 text-3xl font-bold text-slate-900">
+                  {data.summary.inProgressCount}
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>HÀNH ĐỘNG KHẮC PHỤC (CAPA)</span>
+                  <AlertTriangle className="w-4 h-4 text-rose-600" />
+                </div>
+                <div className="mt-2 text-3xl font-bold text-slate-900">
+                  {data.summary.openCapaCount}
+                  <span className="text-base font-normal text-slate-400">
+                    {" "}
+                    / {data.summary.capaCount}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Radar Chart & Table */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+              <h2 className="text-base font-semibold text-slate-900 mb-3">
+                Biểu đồ Radar {data.pillars.length} Trụ cột Chuyển đổi số
+              </h2>
+              <div className="h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  <RadarChart data={radarData}>
+                    <PolarGrid />
+                    <PolarAngleAxis dataKey="pillar" tick={{ fontSize: 12 }} />
+                    <PolarRadiusAxis angle={30} domain={[0, 5]} tick={{ fontSize: 10 }} />
+                    <Radar
+                      name="Hiện trạng"
+                      dataKey="Hiện trạng"
+                      stroke="#2563eb"
+                      fill="#2563eb"
+                      fillOpacity={0.35}
+                    />
+                    {radarMilestones.map((m, idx) => {
+                      const color = MILESTONE_COLORS[idx % MILESTONE_COLORS.length];
+                      return (
+                        <Radar
+                          key={m.key}
+                          name={m.key}
+                          dataKey={m.key}
+                          stroke={color}
+                          fill={color}
+                          fillOpacity={idx === 0 ? 0.1 : 0.05}
+                        />
+                      );
+                    })}
+                    <Tooltip />
+                    <Legend />
+                  </RadarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
+              <h2 className="text-base font-semibold text-slate-900 mb-3">
+                Chi tiết Điểm & Trọng số theo {data.pillars.length} Trụ cột
+              </h2>
+              <table className="w-full text-sm text-left">
+                <thead className="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-3">Trụ cột</th>
+                    <th className="py-2.5 px-2 text-right">Trọng số</th>
+                    <th className="py-2.5 px-2 text-right">Tiến độ chốt</th>
+                    <th className="py-2.5 px-2 text-right">Tự chấm</th>
+                    <th className="py-2.5 px-2 text-right">Điểm chốt</th>
+                    <th className="py-2.5 px-2 text-right">MT 2027</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {data.pillars.map((p) => (
+                    <tr key={p.id} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-3 font-medium text-slate-800">
+                        <span className="inline-block w-11 text-xs font-bold text-blue-700">
+                          {p.code}
+                        </span>
+                        {p.name}
+                      </td>
+                      <td className="py-2.5 px-2 text-right text-slate-600">
+                        {p.weight}%
+                      </td>
+                      <td className="py-2.5 px-2 text-right text-slate-600">
+                        {p.lockedCount}/{p.applicableCount}
+                      </td>
+                      <td className="py-2.5 px-2 text-right font-medium text-slate-700">
+                        {p.avgSelf ?? "—"}
+                      </td>
+                      <td className="py-2.5 px-2 text-right font-bold text-blue-700">
+                        {p.avgFinal ?? "—"}
+                      </td>
+                      <td className="py-2.5 px-2 text-right text-emerald-700">
+                        {p.avgTarget2027 ?? "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Heatmap Đơn vị x Trụ cột */}
+          {data.heatmap && data.heatmap.length > 0 && (
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
+              <h2 className="text-base font-semibold text-slate-900 mb-3">
+                Heatmap Mức độ Trưởng thành theo Đơn vị × {data.pillars.length} Trụ cột
+              </h2>
+              <table className="w-full text-xs text-center">
+                <thead className="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-3 text-left">Đơn vị / Phòng ban</th>
+                    {data.pillars.map((p) => (
+                      <th key={p.code} className="py-2.5 px-2">
+                        {p.code}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {data.heatmap.map((dept) => (
+                    <tr key={dept.code}>
+                      <td className="py-2.5 px-3 text-left font-semibold text-slate-800 whitespace-nowrap">
+                        {dept.name}
+                      </td>
+                      {data.pillars.map((p) => {
+                        const val = dept.pillarAvgs[p.code];
+                        let cls = "bg-slate-50 text-slate-400";
+                        if (val !== null) {
+                          if (val < 2) cls = "bg-rose-100 text-rose-800 font-bold";
+                          else if (val < 3) cls = "bg-amber-100 text-amber-800 font-bold";
+                          else cls = "bg-emerald-100 text-emerald-800 font-bold";
+                        }
+                        return (
+                          <td key={p.code} className="p-1.5">
+                            <div className={`py-1.5 rounded ${cls}`}>
+                              {val !== null ? val : "—"}
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Top Gap Priority */}
+          {data.topGaps && data.topGaps.length > 0 && (
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-base font-semibold text-slate-900">
+                  Top Tiêu chí Ưu tiên Khắc phục (Gap 2027 × Trọng số Trụ cột)
+                </h2>
+                <a
+                  href="/roadmap"
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  Lập hành động CAPA →
+                </a>
+              </div>
+              <table className="w-full text-sm text-left">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-3">Mã</th>
+                    <th className="py-2.5 px-3">Trụ cột</th>
+                    <th className="py-2.5 px-3">Tiêu chí</th>
+                    <th className="py-2.5 px-2 text-center">Hiện trạng</th>
+                    <th className="py-2.5 px-2 text-center">MT 2027</th>
+                    <th className="py-2.5 px-2 text-center">Gap</th>
+                    <th className="py-2.5 px-3 text-right">Điểm Ưu tiên</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {data.topGaps.map((g) => (
+                    <tr key={g.assessmentId} className="hover:bg-slate-50">
+                      <td className="py-2 px-3 font-bold text-blue-700">{g.code}</td>
+                      <td className="py-2 px-3 text-xs text-slate-600">
+                        {g.pillarCode} ({g.pillarWeight}%)
+                      </td>
+                      <td className="py-2 px-3 text-slate-800 max-w-md truncate">{g.name}</td>
+                      <td className="py-2 px-2 text-center font-semibold">{g.currentScore}</td>
+                      <td className="py-2 px-2 text-center text-emerald-700">{g.target2027}</td>
+                      <td className="py-2 px-2 text-center font-bold text-rose-600">-{g.gap}</td>
+                      <td className="py-2 px-3 text-right font-bold text-rose-700">
+                        {g.priorityScore}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </AppShell>
+  );
+}

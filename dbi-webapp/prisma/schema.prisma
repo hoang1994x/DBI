@@ -1,0 +1,379 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  ASSESSOR
+  CROSS_CHECKER
+  REVIEWER
+  APPROVER
+}
+
+enum CycleStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  PUBLISHED
+}
+
+enum AssessmentStatus {
+  DRAFT
+  SUBMITTED
+  RETURNED_ASSESSOR
+  CROSS_CHECKED
+  REVIEWED
+  RETURNED_REVIEWER
+  APPROVAL_L1
+  APPROVAL_L2
+  LOCKED
+  NA_PENDING
+  NA_APPROVED
+}
+
+enum SelfEntryStatus {
+  DRAFT
+  SUBMITTED
+  PROPOSED_NA
+  RETURNED
+}
+
+enum CapaActionType {
+  DATA_FIX
+  PROCESS_SOP
+  SYSTEM_IT
+  TRAINING
+}
+
+enum CapaPriority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum CapaStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  VERIFIED
+}
+
+model Department {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique @db.VarChar(32)
+  name        String   @db.VarChar(255)
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users     User[]
+  evidences Evidence[]
+}
+
+model User {
+  id              Int       @id @default(autoincrement())
+  hrmId           String?   @unique @db.VarChar(64)
+  username        String    @unique @db.VarChar(64)
+  email           String?   @unique @db.VarChar(191)
+  fullName        String    @db.VarChar(191)
+  passwordHash    String    @db.VarChar(255)
+  role            UserRole  @default(ASSESSOR)
+  departmentId    Int?
+  position        String?   @db.VarChar(191)
+  avatar          String?   @db.Text
+  dataSource      String    @default("LOCAL") @db.VarChar(16)
+  lastHrmSyncedAt DateTime?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  department Department? @relation(fields: [departmentId], references: [id])
+
+  createdCycles       AssessmentCycle[]     @relation("CycleCreator")
+  assessorTasks       CriterionAssignment[] @relation("AssessorUser")
+  crossCheckerTasks   CriterionAssignment[] @relation("CrossCheckerUser")
+  reviewerTasks       CriterionAssignment[] @relation("ReviewerUser")
+  approverL1Tasks     CriterionAssignment[] @relation("ApproverL1User")
+  approverL2Tasks     CriterionAssignment[] @relation("ApproverL2User")
+  updatedAssessments  Assessment[]          @relation("AssessmentLastUpdater")
+  selfAssessments     SelfAssessment[]      @relation("SelfAssessorUser")
+  assessmentLogs      AssessmentLog[]       @relation("LogActor")
+  uploadedEvidences   Evidence[]            @relation("EvidenceUploader")
+  ownedCapas          CapaAction[]          @relation("CapaOwner")
+  createdCapas        CapaAction[]          @relation("CapaCreator")
+}
+
+model FrameworkVersion {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique @db.VarChar(64)
+  name        String   @db.VarChar(255)
+  description String?  @db.Text
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  pillars Pillar[]
+  cycles  AssessmentCycle[]
+}
+
+model Pillar {
+  id          Int     @id @default(autoincrement())
+  versionId   Int
+  code        String  @db.VarChar(32)
+  name        String  @db.VarChar(255)
+  weight      Float
+  description String? @db.Text
+  sortOrder   Int     @default(0)
+  isActive    Boolean @default(true)
+
+  version  FrameworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  criteria Criterion[]
+
+  @@unique([versionId, code])
+}
+
+model Criterion {
+  id           Int     @id @default(autoincrement())
+  pillarId     Int
+  code         String  @db.VarChar(32)
+  groupName    String  @db.VarChar(255)
+  name         String  @db.Text
+  purpose      String? @db.Text
+  evidenceHint String? @db.Text
+  level0Desc   String? @db.Text
+  level1Desc   String? @db.Text
+  level2Desc   String? @db.Text
+  level3Desc   String? @db.Text
+  level4Desc   String? @db.Text
+  level5Desc   String? @db.Text
+  weight       Float   @default(1)
+  isActive     Boolean @default(true)
+  sortOrder    Int     @default(0)
+
+  pillar      Pillar                @relation(fields: [pillarId], references: [id], onDelete: Cascade)
+  assignments CriterionAssignment[]
+  assessments Assessment[]
+  capas       CapaAction[]
+
+  @@index([code])
+}
+
+model CriterionMapping {
+  id              Int     @id @default(autoincrement())
+  originalCode    String  @db.VarChar(32)
+  mappedCode      String  @db.VarChar(32)
+  decision        String  @db.VarChar(128)
+  originalContent String? @db.Text
+  reviewedContent String? @db.Text
+  reason          String? @db.Text
+}
+
+model AssessmentCycle {
+  id             Int         @id @default(autoincrement())
+  code           String      @unique @db.VarChar(64)
+  name           String      @db.VarChar(255)
+  scope          String      @db.VarChar(255)
+  cutoffDate     DateTime?
+  evidencePeriod String?     @db.VarChar(128)
+  versionId      Int
+  status         CycleStatus @default(OPEN)
+  targetPhases   Json?
+  approvalLevels Int         @default(2)
+  createdById    Int
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  version     FrameworkVersion      @relation(fields: [versionId], references: [id])
+  createdBy   User                  @relation("CycleCreator", fields: [createdById], references: [id])
+  assignments CriterionAssignment[]
+  assessments Assessment[]
+  capas       CapaAction[]
+}
+
+model CriterionAssignment {
+  id             Int       @id @default(autoincrement())
+  cycleId        Int
+  criterionId    Int
+  assessorId     Int?
+  crossCheckerId Int?
+  reviewerId     Int?
+  approverL1Id   Int?
+  approverL2Id   Int?
+  dueDate        DateTime?
+
+  cycle        AssessmentCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  criterion    Criterion       @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+  assessor     User?           @relation("AssessorUser", fields: [assessorId], references: [id])
+  crossChecker User?           @relation("CrossCheckerUser", fields: [crossCheckerId], references: [id])
+  reviewer     User?           @relation("ReviewerUser", fields: [reviewerId], references: [id])
+  approverL1   User?           @relation("ApproverL1User", fields: [approverL1Id], references: [id])
+  approverL2   User?           @relation("ApproverL2User", fields: [approverL2Id], references: [id])
+  assessment   Assessment?
+
+  @@unique([cycleId, criterionId])
+}
+
+model Assessment {
+  id                Int              @id @default(autoincrement())
+  assignmentId      Int              @unique
+  cycleId           Int
+  criterionId       Int
+  applicableScope   String?          @db.VarChar(255)
+  selfScore         Int?
+  selfScoreWeighted Float?
+  crossCheckScore   Int?
+  finalScore        Int?
+  status            AssessmentStatus @default(DRAFT)
+  naReason          String?          @db.Text
+  target2027        Int?
+  target2030        Int?
+  gap2027           Int?
+  gap2030           Int?
+  notes             String?          @db.Text
+  lastUpdatedById   Int?
+  lockedAt          DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  assignment      CriterionAssignment  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  cycle           AssessmentCycle      @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  criterion       Criterion            @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+  lastUpdatedBy   User?                @relation("AssessmentLastUpdater", fields: [lastUpdatedById], references: [id])
+  selfAssessments SelfAssessment[]
+  evidences       AssessmentEvidence[]
+  logs            AssessmentLog[]
+  capas           CapaAction[]
+
+  @@index([cycleId, status])
+}
+
+model SelfAssessment {
+  id           Int             @id @default(autoincrement())
+  assessmentId Int
+  assessorId   Int
+  weight       Float?
+  score        Int?
+  naReason     String?         @db.Text
+  comment      String?         @db.Text
+  status       SelfEntryStatus @default(DRAFT)
+  submittedAt  DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  assessment Assessment               @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  assessor   User                     @relation("SelfAssessorUser", fields: [assessorId], references: [id])
+  evidences  SelfAssessmentEvidence[]
+
+  @@unique([assessmentId, assessorId])
+  @@index([assessorId, status])
+}
+
+model SelfAssessmentEvidence {
+  selfAssessmentId Int
+  evidenceId       Int
+  assignedAt       DateTime @default(now())
+
+  selfAssessment SelfAssessment @relation(fields: [selfAssessmentId], references: [id], onDelete: Cascade)
+  evidence       Evidence       @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+
+  @@id([selfAssessmentId, evidenceId])
+}
+
+model Evidence {
+  id           Int       @id @default(autoincrement())
+  code         String    @unique @db.VarChar(64)
+  title        String    @db.VarChar(255)
+  periodScope  String?   @db.VarChar(128)
+  referenceUrl String?   @db.Text
+  filePath     String?   @db.Text
+  departmentId Int?
+  dataDate     DateTime?
+  notes        String?   @db.Text
+  uploadedById Int
+  createdAt    DateTime  @default(now())
+
+  department      Department?              @relation(fields: [departmentId], references: [id])
+  uploadedBy      User                     @relation("EvidenceUploader", fields: [uploadedById], references: [id])
+  assessments     AssessmentEvidence[]
+  selfAssessments SelfAssessmentEvidence[]
+}
+
+model AssessmentEvidence {
+  assessmentId Int
+  evidenceId   Int
+  assignedAt   DateTime @default(now())
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  evidence   Evidence   @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+
+  @@id([assessmentId, evidenceId])
+}
+
+model AssessmentLog {
+  id              Int               @id @default(autoincrement())
+  assessmentId    Int
+  actorId         Int
+  actorRole       UserRole
+  action          String            @db.VarChar(64)
+  fromStatus      AssessmentStatus?
+  toStatus        AssessmentStatus?
+  oldSelfScore    Int?
+  newSelfScore    Int?
+  oldCrossScore   Int?
+  newCrossScore   Int?
+  oldFinalScore   Int?
+  newFinalScore   Int?
+  comment         String?           @db.Text
+  ipAddress       String?           @db.VarChar(64)
+  createdAt       DateTime          @default(now())
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  actor      User       @relation("LogActor", fields: [actorId], references: [id])
+
+  @@index([actorId, createdAt])
+  @@index([assessmentId, createdAt])
+}
+
+model CapaAction {
+  id           Int            @id @default(autoincrement())
+  code         String         @unique @db.VarChar(64)
+  cycleId      Int
+  criterionId  Int
+  assessmentId Int?
+  title        String         @db.VarChar(255)
+  description  String?        @db.Text
+  actionType   CapaActionType @default(DATA_FIX)
+  priority     CapaPriority   @default(HIGH)
+  ownerId      Int?
+  targetDate   DateTime?
+  kpi          String?        @db.Text
+  budget       String?        @db.VarChar(128)
+  status       CapaStatus     @default(PLANNED)
+  dependency   String?        @db.VarChar(255)
+  createdById  Int
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  cycle      AssessmentCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  criterion  Criterion       @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+  assessment Assessment?     @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  owner      User?           @relation("CapaOwner", fields: [ownerId], references: [id])
+  createdBy  User            @relation("CapaCreator", fields: [createdById], references: [id])
+}
+
+model RolePermission {
+  id         Int      @id @default(autoincrement())
+  role       UserRole
+  permission String   @db.VarChar(64)
+  granted    Boolean  @default(true)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([role, permission])
+  @@index([role])
+}
