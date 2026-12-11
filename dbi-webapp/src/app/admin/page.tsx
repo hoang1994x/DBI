@@ -3,6 +3,19 @@
 import React, { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import UserSearchSelect from "@/components/UserSearchSelect";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Alert } from "@/components/ui/alert";
+import { NativeSelect } from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   UserCheck,
   Shuffle,
@@ -329,97 +342,93 @@ export default function AdminPage() {
         </div>
 
         {msg && (
-          <div
-            className={`p-3 rounded-lg text-sm ${
-              msg.type === "err"
-                ? "bg-red-50 text-red-700 border border-red-200"
-                : "bg-emerald-50 text-emerald-700 border border-emerald-200"
-            }`}
-          >
-            {msg.text}
-          </div>
+          <Alert variant={msg.type === "err" ? "destructive" : "success"}>
+            <span>{msg.text}</span>
+          </Alert>
         )}
 
         {/* THẺ MA TRẬN PHÂN CÔNG HIỆN TẠI (Ở TRÊN) */}
         {matrix.length > 0 && (
-          <div className="bg-white p-5 rounded-xl border border-slate-200 overflow-x-auto">
-            <div className="text-xs font-bold uppercase text-slate-500 mb-3">
-              Ma trận Phân công hiện tại
-            </div>
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
-                <tr>
-                  <th className="py-2 px-3">Trụ cột</th>
-                  <th className="py-2 px-3">Nhân sự Đánh giá (Nhân sự & Trọng số)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {matrix.map((row) => (
-                  <tr
-                    key={row.pillarId}
-                    onClick={() => setSelectedPillars([row.pillarCode])}
-                    className="hover:bg-blue-50/50 cursor-pointer"
-                  >
-                    <td className="py-2 px-3 font-semibold text-slate-800 whitespace-nowrap">
-                      <span className="text-blue-700 font-bold">{row.pillarCode}</span> -{" "}
-                      {row.pillarName} ({row.criteriaCount})
-                      {Boolean(row.multiAssessorCriteriaCount) && (
-                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold">
-                          {row.multiAssessorCriteriaCount} đa chấm
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2 px-3 text-slate-700">
-                      {row.assessors && row.assessors.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {row.assessors.map((a) => (
-                            <span
-                              key={a.id}
-                              className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 text-[11px]"
-                            >
-                              {a.fullName}{" "}
-                              <span className="text-slate-500">
-                                ({a.count}
-                                {a.weight ? ` • W=${a.weight}` : ""})
-                              </span>
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        row.assessor?.fullName || "—"
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Ma trận Phân công hiện tại
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Table className="text-xs">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Trụ cột</TableHead>
+                    <TableHead>Nhân sự Đánh giá (Nhân sự &amp; Trọng số)</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {matrix.map((row) => (
+                    <TableRow
+                      key={row.pillarId}
+                      onClick={() => setSelectedPillars([row.pillarCode])}
+                      className="cursor-pointer hover:bg-blue-50/50"
+                    >
+                      <TableCell className="py-2 font-semibold text-foreground whitespace-nowrap">
+                        <span className="text-blue-700 font-bold">{row.pillarCode}</span> -{" "}
+                        {row.pillarName} ({row.criteriaCount})
+                        {Boolean(row.multiAssessorCriteriaCount) && (
+                          <Badge variant="info" className="ml-1.5 text-[10px]">
+                            {row.multiAssessorCriteriaCount} đa chấm
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="py-2">
+                        {row.assessors && row.assessors.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {row.assessors.map((a) => (
+                              <Badge key={a.id} variant="secondary" className="font-normal text-[11px]">
+                                {a.fullName}{" "}
+                                <span className="text-muted-foreground ml-1">
+                                  ({a.count}
+                                  {a.weight ? ` • W=${a.weight}` : ""})
+                                </span>
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : (
+                          row.assessor?.fullName || "—"
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         )}
 
         {/* BỐ CỤC 2 THẺ: BÊN TRÁI DANH SÁCH - BÊN PHẢI NHÂN SỰ CHỊU TRÁCH NHIỆM */}
         <form onSubmit={handleApplyAssign} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* THẺ TRÁI: DANH SÁCH PHẠM VI / TIÊU CHÍ */}
-          <div className="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-                <Layers className="w-4 h-4 text-blue-600" />
-                Danh sách Tiêu chí Phân công
-              </h2>
-              <select
-                value={aCycleId}
-                onChange={(e) => {
-                  setACycleId(e.target.value);
-                  void load(e.target.value);
-                }}
-                className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
-              >
-                {cycles.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    Đợt: {c.code}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <Card className="lg:col-span-7">
+            <CardContent className="p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-blue-600" />
+                  Danh sách Tiêu chí Phân công
+                </h2>
+                <NativeSelect
+                  value={aCycleId}
+                  onChange={(e) => {
+                    setACycleId(e.target.value);
+                    void load(e.target.value);
+                  }}
+                  className="w-auto h-8 text-xs font-semibold"
+                >
+                  {cycles.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Đợt: {c.code}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
 
             {/* 3 Tab Chế độ chọn */}
             <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
@@ -714,10 +723,12 @@ export default function AdminPage() {
                 )}
               </div>
             )}
-          </div>
+            </CardContent>
+          </Card>
 
-          {/* THẺ PHẢI: NHÂN SỰ CHỊU TRÁCH NHIỆM 4 TUYẾN */}
-          <div className="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200 space-y-4 lg:sticky lg:top-[76px]">
+          {/* THẺ PHẢI: NHÂN SỰ CHỊU TRÁCH NHIỆM */}
+          <Card className="lg:col-span-5 lg:sticky lg:top-[76px]">
+            <CardContent className="p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                 <UserCheck className="w-4 h-4 text-blue-600" />
@@ -811,10 +822,10 @@ export default function AdminPage() {
               )}
             </div>
 
-            <button
+            <Button
               type="submit"
               disabled={submittingAssign}
-              className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="w-full text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
             >
               {submittingAssign
                 ? "Đang lưu phân công..."
@@ -823,8 +834,9 @@ export default function AdminPage() {
                 : assignMode === "CRITERIA"
                 ? `Lưu phân công cho ${selectedCriterionIds.length} tiêu chí đã chọn`
                 : "Áp dụng Phân công theo Trụ cột"}
-            </button>
-          </div>
+            </Button>
+          </CardContent>
+        </Card>
         </form>
 
       </div>

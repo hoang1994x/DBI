@@ -3,6 +3,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
 import {
   LayoutDashboard,
   ClipboardCheck,
@@ -245,17 +248,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       >
         {/* Left: Hamburger + DK Pharma Logo + Divider + App Title */}
         <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={handleToggleSidebar}
             title="Thu gọn / Mở rộng Menu"
-            className="flex items-center justify-center p-1.5 rounded-md transition-colors cursor-pointer"
-            style={{ color: "var(--text-primary)" }}
-            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--bg-hover)")}
-            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+            className="h-8 w-8"
           >
             <Menu className="w-5 h-5" />
-          </button>
+          </Button>
 
           <Link href="/" className="flex items-center gap-3 min-w-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -264,14 +265,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               alt="DKPharma Logo"
               className="h-9 w-auto object-contain block shrink-0"
             />
-            <div
-              className="hidden md:block h-[22px] w-px shrink-0"
-              style={{ backgroundColor: "var(--border-color)" }}
-            />
-            <span
-              className="hidden md:block text-[16.5px] font-bold tracking-[0.4px] uppercase whitespace-nowrap truncate"
-              style={{ color: "var(--text-primary)" }}
-            >
+            <Separator orientation="vertical" className="hidden md:block h-[22px]" />
+            <span className="hidden md:block text-[16.5px] font-bold tracking-[0.4px] uppercase whitespace-nowrap truncate text-foreground">
               HỆ THỐNG ĐÁNH GIÁ NĂNG LỰC CHUYỂN ĐỔI SỐ
             </span>
           </Link>
@@ -281,27 +276,26 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center gap-2">
           {/* Pending Tasks / Notification Dropdown */}
           <div className="relative" ref={notifRef}>
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="icon"
               onClick={() => {
                 setNotifOpen((v) => !v);
                 setUserMenuOpen(false);
               }}
               title="Công việc đánh giá cần xử lý"
-              className="relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer"
-              style={{
-                backgroundColor: notifOpen ? "var(--bg-hover)" : "var(--bg-secondary)",
-                border: "1px solid var(--border-color)",
-                color: "var(--text-primary)",
-              }}
+              className="relative"
             >
               <Bell className="w-4 h-4" />
               {totalPendingTasks > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
+                <Badge
+                  variant="destructive"
+                  className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 text-[10px]"
+                >
                   {totalPendingTasks > 99 ? "99+" : totalPendingTasks}
-                </span>
+                </Badge>
               )}
-            </button>
+            </Button>
 
             {notifOpen && (
               <div
@@ -472,6 +466,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
                   <a
                     href={PORTAL_URL}
+                    target="_self"
                     onClick={() => setUserMenuOpen(false)}
                     className="flex items-center gap-2.5 px-4 py-2 text-[13px] transition-colors"
                     style={{ color: "var(--text-primary)" }}

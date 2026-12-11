@@ -3,65 +3,114 @@
 :root {
   --font-family: var(--font-plus-jakarta-sans), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
-  /* DK Pharma Modern Slate Light Theme (đồng bộ DK.QLTB) */
-  --bg-primary: #f8fafc;
-  --bg-secondary: #ffffff;
-  --bg-card: #ffffff;
-  --bg-hover: #f1f5f9;
-  --border-color: #e2e8f0;
-  --border-light: #cbd5e1;
+  /* DK Pharma + shadcn/ui Slate Light Tokens */
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #0f172a;
+  --primary-foreground: #f8fafc;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #f1f5f9;
+  --accent-foreground: #0f172a;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e2e8f0;
+  --input: #cbd5e1;
+  --ring: #2563eb;
+  --radius: 0.625rem;
 
-  --text-primary: #0f172a;
+  /* Legacy app variables kept compatible with AppShell */
+  --bg-primary: var(--background);
+  --bg-secondary: var(--card);
+  --bg-card: var(--card);
+  --bg-hover: var(--secondary);
+  --border-color: var(--border);
+  --border-light: var(--input);
+  --text-primary: var(--foreground);
   --text-secondary: #475569;
   --text-muted: #94a3b8;
-
-  --accent-primary: #0f172a;
+  --accent-primary: var(--primary);
   --accent-primary-hover: #1e293b;
   --accent-blue: #2563eb;
-
-  --success: #16a34a;
-  --warning: #d97706;
-  --danger: #dc2626;
-  --info: #0284c7;
-
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
 }
 
 [data-theme="dark"] {
-  --bg-primary: #090d16;
-  --bg-secondary: #0f172a;
-  --bg-card: #1e293b;
-  --bg-hover: #334155;
-  --border-color: #334155;
-  --border-light: #475569;
+  --background: #090d16;
+  --foreground: #f8fafc;
+  --card: #1e293b;
+  --card-foreground: #f8fafc;
+  --popover: #0f172a;
+  --popover-foreground: #f8fafc;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #334155;
+  --secondary-foreground: #f8fafc;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --accent: #334155;
+  --accent-foreground: #f8fafc;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: #334155;
+  --input: #475569;
+  --ring: #38bdf8;
 
-  --text-primary: #f8fafc;
+  --bg-primary: var(--background);
+  --bg-secondary: #0f172a;
+  --bg-card: var(--card);
+  --bg-hover: var(--secondary);
+  --border-color: var(--border);
+  --border-light: var(--input);
+  --text-primary: var(--foreground);
   --text-secondary: #cbd5e1;
   --text-muted: #64748b;
-
   --accent-primary: #38bdf8;
   --accent-primary-hover: #0284c7;
 }
 
 @theme inline {
-  --color-background: var(--bg-primary);
-  --color-foreground: var(--text-primary);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
   --font-sans: var(--font-family);
 }
 
 body {
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
+  background-color: var(--background);
+  color: var(--foreground);
   font-family: var(--font-family);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Dark theme compatibility overrides for existing Tailwind cards/tables/inputs */
+/* Dark theme compatibility overrides for any remaining utility classes */
 [data-theme="dark"] .bg-white {
-  background-color: var(--bg-card) !important;
+  background-color: var(--card) !important;
 }
 [data-theme="dark"] .bg-slate-50,
 [data-theme="dark"] .bg-slate-50\/70,
@@ -69,17 +118,17 @@ body {
   background-color: var(--bg-secondary) !important;
 }
 [data-theme="dark"] .bg-slate-100 {
-  background-color: var(--bg-hover) !important;
+  background-color: var(--secondary) !important;
 }
 [data-theme="dark"] .border-slate-200,
 [data-theme="dark"] .border-slate-300,
 [data-theme="dark"] .border-slate-100,
 [data-theme="dark"] .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
-  border-color: var(--border-color) !important;
+  border-color: var(--border) !important;
 }
 [data-theme="dark"] .text-slate-900,
 [data-theme="dark"] .text-slate-800 {
-  color: var(--text-primary) !important;
+  color: var(--foreground) !important;
 }
 [data-theme="dark"] .text-slate-700,
 [data-theme="dark"] .text-slate-600 {
@@ -92,9 +141,9 @@ body {
 [data-theme="dark"] select,
 [data-theme="dark"] textarea {
   background-color: var(--bg-secondary);
-  color: var(--text-primary);
-  border-color: var(--border-color);
+  color: var(--foreground);
+  border-color: var(--border);
 }
 [data-theme="dark"] .hover\:bg-slate-50:hover {
-  background-color: var(--bg-hover) !important;
+  background-color: var(--secondary) !important;
 }

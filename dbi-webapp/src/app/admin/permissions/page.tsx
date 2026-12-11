@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { clearSessionCache } from "@/lib/session-cache";
+import { Button } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
 import {
   ALL_PERMISSIONS,
   ALL_ROLES,
@@ -272,66 +274,58 @@ export default function RbacPermissionsPage() {
           </div>
           {tab === "users" && (
             <div className="flex items-center gap-2">
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => setShowAddUser((v) => !v)}
-                className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="text-xs font-semibold"
               >
                 <Plus className="w-3.5 h-3.5" /> Thêm nhân sự
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="sm"
                 disabled={syncingHrm}
                 onClick={() => void handleSyncHrm()}
-                className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                className="text-xs font-semibold"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${syncingHrm ? "animate-spin" : ""}`} />
                 {syncingHrm ? "Đang đồng bộ từ HRM..." : "Đồng bộ Nhân sự từ HRM"}
-              </button>
+              </Button>
             </div>
           )}
           {tab === "matrix" && matrix && (
             <div className="flex items-center gap-2">
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 disabled={saving}
                 onClick={() => void handleResetMatrix()}
-                className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="text-xs font-semibold"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Khôi phục mặc định
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="sm"
                 disabled={saving || !dirty}
                 onClick={() => void handleSaveMatrix()}
-                className={`px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
-                  dirty
-                    ? "bg-blue-600 hover:bg-blue-700 text-white shadow-xs"
-                    : "bg-slate-200 text-slate-500"
-                }`}
+                className={dirty ? "bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold" : "text-xs font-semibold"}
               >
                 <Save className="w-3.5 h-3.5" />
                 {saving ? "Đang lưu..." : dirty ? "Lưu thay đổi phân quyền" : "Đã đồng bộ"}
-              </button>
+              </Button>
             </div>
           )}
         </div>
 
         {msg && (
-          <div
-            className={`p-3 rounded-lg text-sm flex items-center gap-2 ${
-              msg.type === "err"
-                ? "bg-rose-50 text-rose-700 border border-rose-200"
-                : "bg-emerald-50 text-emerald-700 border border-emerald-200"
-            }`}
-          >
+          <Alert variant={msg.type === "err" ? "destructive" : "success"}>
             {msg.type === "err" ? (
-              <XCircle className="w-4 h-4 shrink-0" />
+              <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
             ) : (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             )}
             <span>{msg.text}</span>
-          </div>
+          </Alert>
         )}
 
         {/* Tabs */}

@@ -2,6 +2,17 @@
 
 import React, { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { loadSessionCached } from "@/lib/session-cache";
 import {
   Radar,
@@ -153,88 +164,96 @@ export default function DashboardPage() {
               </h1>
             </div>
             <div className="flex items-center gap-2">
-              <a
-                href={`/api/export/excel?cycleId=${data.cycle.id}`}
-                className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" /> Xuất Excel
-              </a>
-              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                Trạng thái: {data.cycle.status}
-              </span>
+              <Button variant="outline" size="sm" asChild>
+                <a href={`/api/export/excel?cycleId=${data.cycle.id}`}>
+                  <Download className="w-3.5 h-3.5" /> Xuất Excel
+                </a>
+              </Button>
+              <Badge variant="success">Trạng thái: {data.cycle.status}</Badge>
             </div>
           </div>
 
           {/* KPI Cards */}
           {data.summary && (
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
-                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-                  <span>ĐIỂM DBI HIỆN TRẠNG</span>
-                  <Award className="w-4 h-4 text-blue-600" />
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-3xl font-bold text-slate-900">
-                    {data.summary.dbiOfficial ?? data.summary.dbiProvisional ?? "—"}
-                  </span>
-                  <span className="text-xs text-slate-500">/ 5.0</span>
-                </div>
-                <div className="mt-1 text-xs font-medium text-blue-700">
-                  {data.summary.maturityLevel}
-                  {data.summary.dbiOfficial === null && " (Tạm tính)"}
-                </div>
-              </div>
+              <Card>
+                <CardContent className="p-5">
+                  <div className="flex items-center justify-between text-muted-foreground text-xs font-medium">
+                    <span>ĐIỂM DBI HIỆN TRẠNG</span>
+                    <Award className="w-4 h-4 text-blue-600" />
+                  </div>
+                  <div className="mt-2 flex items-baseline gap-2">
+                    <span className="text-3xl font-bold text-foreground">
+                      {data.summary.dbiOfficial ?? data.summary.dbiProvisional ?? "—"}
+                    </span>
+                    <span className="text-xs text-muted-foreground">/ 5.0</span>
+                  </div>
+                  <div className="mt-1 text-xs font-medium text-blue-700">
+                    {data.summary.maturityLevel}
+                    {data.summary.dbiOfficial === null && " (Tạm tính)"}
+                  </div>
+                </CardContent>
+              </Card>
 
-              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
-                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-                  <span>ĐÃ CHỐT / N/A HỢP LỆ</span>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                </div>
-                <div className="mt-2 text-3xl font-bold text-slate-900">
-                  {data.summary.lockedCount + data.summary.naApprovedCount}
-                  <span className="text-base font-normal text-slate-400">
-                    {" "}
-                    / {data.summary.totalCriteria}
-                  </span>
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  Chốt: {data.summary.lockedCount} • N/A: {data.summary.naApprovedCount}
-                </div>
-              </div>
+              <Card>
+                <CardContent className="p-5">
+                  <div className="flex items-center justify-between text-muted-foreground text-xs font-medium">
+                    <span>ĐÃ CHỐT / N/A HỢP LỆ</span>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  </div>
+                  <div className="mt-2 text-3xl font-bold text-foreground">
+                    {data.summary.lockedCount + data.summary.naApprovedCount}
+                    <span className="text-base font-normal text-muted-foreground">
+                      {" "}
+                      / {data.summary.totalCriteria}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    Chốt: {data.summary.lockedCount} • N/A: {data.summary.naApprovedCount}
+                  </div>
+                </CardContent>
+              </Card>
 
-              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
-                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-                  <span>ĐANG XỬ LÝ / CHỜ DUYỆT</span>
-                  <Clock className="w-4 h-4 text-amber-600" />
-                </div>
-                <div className="mt-2 text-3xl font-bold text-slate-900">
-                  {data.summary.inProgressCount}
-                </div>
-              </div>
+              <Card>
+                <CardContent className="p-5">
+                  <div className="flex items-center justify-between text-muted-foreground text-xs font-medium">
+                    <span>ĐANG XỬ LÝ / CHỜ DUYỆT</span>
+                    <Clock className="w-4 h-4 text-amber-600" />
+                  </div>
+                  <div className="mt-2 text-3xl font-bold text-foreground">
+                    {data.summary.inProgressCount}
+                  </div>
+                </CardContent>
+              </Card>
 
-              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
-                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-                  <span>HÀNH ĐỘNG KHẮC PHỤC (CAPA)</span>
-                  <AlertTriangle className="w-4 h-4 text-rose-600" />
-                </div>
-                <div className="mt-2 text-3xl font-bold text-slate-900">
-                  {data.summary.openCapaCount}
-                  <span className="text-base font-normal text-slate-400">
-                    {" "}
-                    / {data.summary.capaCount}
-                  </span>
-                </div>
-              </div>
+              <Card>
+                <CardContent className="p-5">
+                  <div className="flex items-center justify-between text-muted-foreground text-xs font-medium">
+                    <span>HÀNH ĐỘNG KHẮC PHỤC (CAPA)</span>
+                    <AlertTriangle className="w-4 h-4 text-rose-600" />
+                  </div>
+                  <div className="mt-2 text-3xl font-bold text-foreground">
+                    {data.summary.openCapaCount}
+                    <span className="text-base font-normal text-muted-foreground">
+                      {" "}
+                      / {data.summary.capaCount}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
             </div>
           )}
 
           {/* Radar Chart & Table */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
-              <h2 className="text-base font-semibold text-slate-900 mb-3">
-                Biểu đồ Radar {data.pillars.length} Trụ cột Chuyển đổi số
-              </h2>
-              <div className="h-80">
+            <Card className="lg:col-span-5">
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Biểu đồ Radar {data.pillars.length} Trụ cột Chuyển đổi số
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="h-80">
                 <ResponsiveContainer width="100%" height="100%">
                   <RadarChart data={radarData}>
                     <PolarGrid />
@@ -265,52 +284,57 @@ export default function DashboardPage() {
                   </RadarChart>
                 </ResponsiveContainer>
               </div>
-            </div>
+              </CardContent>
+            </Card>
 
-            <div className="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
-              <h2 className="text-base font-semibold text-slate-900 mb-3">
-                Chi tiết Điểm & Trọng số theo {data.pillars.length} Trụ cột
-              </h2>
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-200">
-                  <tr>
-                    <th className="py-2.5 px-3">Trụ cột</th>
-                    <th className="py-2.5 px-2 text-right">Trọng số</th>
-                    <th className="py-2.5 px-2 text-right">Tiến độ chốt</th>
-                    <th className="py-2.5 px-2 text-right">Tự chấm</th>
-                    <th className="py-2.5 px-2 text-right">Điểm chốt</th>
-                    <th className="py-2.5 px-2 text-right">MT 2027</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {data.pillars.map((p) => (
-                    <tr key={p.id} className="hover:bg-slate-50">
-                      <td className="py-2.5 px-3 font-medium text-slate-800">
-                        <span className="inline-block w-11 text-xs font-bold text-blue-700">
-                          {p.code}
-                        </span>
-                        {p.name}
-                      </td>
-                      <td className="py-2.5 px-2 text-right text-slate-600">
-                        {p.weight}%
-                      </td>
-                      <td className="py-2.5 px-2 text-right text-slate-600">
-                        {p.lockedCount}/{p.applicableCount}
-                      </td>
-                      <td className="py-2.5 px-2 text-right font-medium text-slate-700">
-                        {p.avgSelf ?? "—"}
-                      </td>
-                      <td className="py-2.5 px-2 text-right font-bold text-blue-700">
-                        {p.avgFinal ?? "—"}
-                      </td>
-                      <td className="py-2.5 px-2 text-right text-emerald-700">
-                        {p.avgTarget2027 ?? "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Card className="lg:col-span-7">
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Chi tiết Điểm & Trọng số theo {data.pillars.length} Trụ cột
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Trụ cột</TableHead>
+                      <TableHead className="text-right">Trọng số</TableHead>
+                      <TableHead className="text-right">Tiến độ chốt</TableHead>
+                      <TableHead className="text-right">Tự chấm</TableHead>
+                      <TableHead className="text-right">Điểm chốt</TableHead>
+                      <TableHead className="text-right">MT 2027</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.pillars.map((p) => (
+                      <TableRow key={p.id}>
+                        <TableCell className="py-2.5 font-medium text-foreground">
+                          <span className="inline-block w-11 text-xs font-bold text-blue-700">
+                            {p.code}
+                          </span>
+                          {p.name}
+                        </TableCell>
+                        <TableCell className="py-2.5 text-right text-muted-foreground">
+                          {p.weight}%
+                        </TableCell>
+                        <TableCell className="py-2.5 text-right text-muted-foreground">
+                          {p.lockedCount}/{p.applicableCount}
+                        </TableCell>
+                        <TableCell className="py-2.5 text-right font-medium">
+                          {p.avgSelf ?? "—"}
+                        </TableCell>
+                        <TableCell className="py-2.5 text-right font-bold text-blue-700">
+                          {p.avgFinal ?? "—"}
+                        </TableCell>
+                        <TableCell className="py-2.5 text-right text-emerald-700">
+                          {p.avgTarget2027 ?? "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
           </div>
 
           {/* Heatmap Đơn vị x Trụ cột */}

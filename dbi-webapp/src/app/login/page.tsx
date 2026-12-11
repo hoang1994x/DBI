@@ -1,8 +1,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, Loader2, AlertCircle, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, AlertCircle } from "lucide-react";
 import { clearSessionCache } from "@/lib/session-cache";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Alert } from "@/components/ui/alert";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const HRM_ROOT_URL =
   process.env.NEXT_PUBLIC_HRM_URL || "https://hrmserver.dkpharma.io.vn";
@@ -152,175 +159,144 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-[420px] bg-white rounded-xl shadow-[0_4px_20px_-2px_rgba(0,0,0,0.08),0_2px_6px_-1px_rgba(0,0,0,0.04)] border border-slate-200 px-8 pt-9 pb-7">
-        {/* Logo DK Pharma */}
-        <div className="flex items-center justify-center mb-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/dkpharmalogo.png"
-            alt="DKPharma Logo"
-            className="h-12 w-auto object-contain"
-          />
-        </div>
-
-        <h1 className="text-center text-[20px] font-bold text-slate-900 mb-6">
-          Đăng Nhập Vào DKPharma
-        </h1>
-
-        {error && (
-          <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-red-600 text-[13px] flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor="username" className="block text-[13px] font-semibold text-slate-800">
-              Username
-            </label>
-            <input
-              id="username"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="Username"
-              autoComplete="username"
-              autoFocus
-              disabled={loading || ssoChecking}
-              required
-              className="w-full px-3 py-2 text-[13.5px] bg-white border border-slate-300 rounded-[6px] text-slate-900 outline-none focus:border-blue-600 focus:ring-3 focus:ring-blue-600/15 transition-all"
+    <div className="min-h-screen bg-muted/60 flex items-center justify-center p-4">
+      <Card className="w-full max-w-[420px] shadow-md">
+        <CardContent className="px-8 pt-9 pb-7">
+          {/* Logo DK Pharma */}
+          <div className="flex items-center justify-center mb-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/dkpharmalogo.png"
+              alt="DKPharma Logo"
+              className="h-12 w-auto object-contain"
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="password" className="block text-[13px] font-semibold text-slate-800">
-              Password
-            </label>
-            <div className="relative flex items-center">
-              <input
-                id="password"
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                autoComplete="current-password"
+          <h1 className="text-center text-xl font-bold text-foreground mb-6">
+            Đăng Nhập Vào DKPharma
+          </h1>
+
+          {error && (
+            <Alert variant="destructive" className="mb-4 text-[13px]">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </Alert>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="username" className="text-[13px] font-semibold">
+                Username
+              </Label>
+              <Input
+                id="username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Username"
+                autoComplete="username"
+                autoFocus
                 disabled={loading || ssoChecking}
                 required
-                className="w-full pl-3 pr-10 py-2 text-[13.5px] bg-white border border-slate-300 rounded-[6px] text-slate-900 outline-none focus:border-blue-600 focus:ring-3 focus:ring-blue-600/15 transition-all"
               />
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                className="absolute right-2.5 p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                {showPassword ? (
-                  <EyeOff className="w-[18px] h-[18px]" />
-                ) : (
-                  <Eye className="w-[18px] h-[18px]" />
-                )}
-              </button>
             </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="password" className="text-[13px] font-semibold">
+                Password
+              </Label>
+              <div className="relative flex items-center">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Password"
+                  autoComplete="current-password"
+                  disabled={loading || ssoChecking}
+                  required
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  className="absolute right-2.5 p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-[18px] h-[18px]" />
+                  ) : (
+                    <Eye className="w-[18px] h-[18px]" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <Button
+              type="submit"
+              disabled={loading || ssoChecking || !username || !password}
+              className="w-full mt-1.5 h-10 font-semibold"
+            >
+              {(loading || ssoChecking) && <Loader2 className="w-4 h-4 animate-spin" />}
+              Đăng Nhập
+            </Button>
+          </form>
+
+          <div className="text-center mt-5 space-y-1.5 text-[13px]">
+            <p className="text-muted-foreground">
+              Bạn chưa có tài khoản?{" "}
+              <a href={`${HRM_ROOT_URL}/register`} className="text-blue-600 hover:underline font-medium">
+                Đăng ký
+              </a>
+            </p>
+            <a
+              href={`${HRM_ROOT_URL}/forgot-password`}
+              className="text-blue-600 hover:underline font-medium inline-block"
+            >
+              Lấy lại mật khẩu
+            </a>
           </div>
 
-          <button
-            type="submit"
-            disabled={loading || ssoChecking || !username || !password}
-            className="w-full mt-1.5 py-2.5 px-4 rounded-[6px] bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
-          >
-            {(loading || ssoChecking) && <Loader2 className="w-4 h-4 animate-spin" />}
-            Đăng Nhập
-          </button>
-        </form>
-
-        <div className="text-center mt-5 space-y-1.5 text-[13px]">
-          <p className="text-slate-600">
-            Bạn chưa có tài khoản?{" "}
-            <a href={`${HRM_ROOT_URL}/register`} className="text-blue-600 hover:underline font-medium">
-              Đăng ký
-            </a>
+          <p className="text-center text-[12px] text-muted-foreground mt-5 leading-relaxed">
+            Đăng nhập đồng nghĩa với đã đồng ý{" "}
+            <button
+              type="button"
+              onClick={() => setShowPolicyModal(true)}
+              className="text-blue-600 hover:underline font-medium cursor-pointer"
+            >
+              Điều khoản và chính sách
+            </button>{" "}
+            của chúng tôi
           </p>
-          <a
-            href={`${HRM_ROOT_URL}/forgot-password`}
-            className="text-blue-600 hover:underline font-medium inline-block"
-          >
-            Lấy lại mật khẩu
-          </a>
-        </div>
+        </CardContent>
+      </Card>
 
-        <p className="text-center text-[12px] text-slate-500 mt-5 leading-relaxed">
-          Đăng nhập đồng nghĩa với đã đồng ý{" "}
-          <button
-            type="button"
-            onClick={() => setShowPolicyModal(true)}
-            className="text-blue-600 hover:underline font-medium cursor-pointer"
-          >
-            Điều khoản và chính sách
-          </button>{" "}
-          của chúng tôi
-        </p>
-      </div>
+      <Dialog open={showPolicyModal} onOpenChange={setShowPolicyModal}>
+        <DialogContent className="sm:max-w-2xl p-0 overflow-hidden gap-0">
+          <DialogHeader className="px-6 pt-5 pb-3 border-b border-border">
+            <DialogTitle className="text-base font-bold">
+              Điều khoản Sử dụng &amp; Chính sách Bảo vệ Dữ liệu Cá nhân
+            </DialogTitle>
+            <p className="text-[11.5px] text-muted-foreground mt-0.5">
+              Áp dụng cho Hệ thống Phần mềm Nội bộ DK Pharma • Cập nhật hiệu lực: 2026
+            </p>
+          </DialogHeader>
 
-      {showPolicyModal && (
-        <div
-          className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4"
-          onClick={() => setShowPolicyModal(false)}
-        >
-          <div
-            className="bg-white rounded-xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-xl border border-slate-200 overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="px-6 pt-5 pb-3 border-b border-slate-200 flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Điều khoản Sử dụng &amp; Chính sách Bảo vệ Dữ liệu Cá nhân
-                </h2>
-                <p className="text-[11.5px] text-slate-500 mt-0.5">
-                  Áp dụng cho Hệ thống Phần mềm Nội bộ DK Pharma • Cập nhật hiệu lực: 2026
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPolicyModal(false)}
-                className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
-                aria-label="Đóng"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+          <div className="px-6 py-2.5 border-b border-border bg-muted/40">
+            <Tabs
+              value={policyTab}
+              onValueChange={(v) => setPolicyTab(v as "terms" | "privacy")}
+            >
+              <TabsList>
+                <TabsTrigger value="terms">1. Điều khoản Sử dụng</TabsTrigger>
+                <TabsTrigger value="privacy">2. Chính sách Bảo vệ Dữ liệu Cá nhân (NĐ 13/2023/NĐ-CP)</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
 
-            {/* Tabs */}
-            <div className="px-6 pt-2 border-b border-slate-200 flex gap-4 bg-slate-50">
-              <button
-                type="button"
-                onClick={() => setPolicyTab("terms")}
-                className={`py-2 text-xs font-semibold border-b-2 cursor-pointer transition-colors ${
-                  policyTab === "terms"
-                    ? "border-slate-900 text-slate-900"
-                    : "border-transparent text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                1. Điều khoản Sử dụng
-              </button>
-              <button
-                type="button"
-                onClick={() => setPolicyTab("privacy")}
-                className={`py-2 text-xs font-semibold border-b-2 cursor-pointer transition-colors ${
-                  policyTab === "privacy"
-                    ? "border-slate-900 text-slate-900"
-                    : "border-transparent text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                2. Chính sách Bảo vệ Dữ liệu Cá nhân (NĐ 13/2023/NĐ-CP)
-              </button>
-            </div>
-
-            {/* Scrollable Body */}
-            <div className="px-6 py-4 overflow-y-auto text-[12.5px] text-slate-700 space-y-3.5 leading-relaxed">
+          {/* Scrollable Body */}
+          <div className="px-6 py-4 overflow-y-auto max-h-[58vh] text-[12.5px] text-slate-700 space-y-3.5 leading-relaxed">
               {policyTab === "terms" ? (
                 <>
                   <p className="text-slate-600">
@@ -493,22 +469,16 @@ export default function LoginPage() {
               )}
             </div>
 
-            {/* Modal Footer */}
-            <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-500">
-                © {new Date().getFullYear()} Công ty Cổ phần Dược phẩm DK Pharma
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowPolicyModal(false)}
-                className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
-              >
-                Tôi đã đọc và đồng ý
-              </button>
-            </div>
+          <div className="px-6 py-3.5 border-t border-border bg-muted/40 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-muted-foreground">
+              © {new Date().getFullYear()} Công ty Cổ phần Dược phẩm DK Pharma
+            </span>
+            <Button size="sm" onClick={() => setShowPolicyModal(false)}>
+              Tôi đã đọc và đồng ý
+            </Button>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
