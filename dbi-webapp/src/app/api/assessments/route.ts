@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { AssessmentStatus, SelfEntryStatus } from "@prisma/client";
+import { AssessmentStatus } from "@prisma/client";
 import { computeAggregatedSelfScore } from "@/lib/self-assessment";
 
 export async function GET(req: NextRequest) {
@@ -40,16 +40,13 @@ export async function GET(req: NextRequest) {
 
   if (stage) {
     if (stage === "SELF") {
-      andConditions.push({
-        status: { in: [AssessmentStatus.DRAFT, AssessmentStatus.RETURNED_ASSESSOR] },
-      });
+      // Hiển thị toàn bộ tiêu chí được phân công cho nhân sự (cả nháp, đã hoàn tất và N/A) để tự theo dõi & cập nhật
       andConditions.push({
         OR: [
           {
             selfAssessments: {
               some: {
                 assessorId: user.id,
-                status: { in: [SelfEntryStatus.DRAFT, SelfEntryStatus.RETURNED] },
               },
             },
           },

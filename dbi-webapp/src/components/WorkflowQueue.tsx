@@ -1,9 +1,13 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import AppShell from "@/components/AppShell";
 import { invalidateTaskCounts } from "@/lib/session-cache";
 import { STANDARD_LEVEL_RUBRIC } from "@/lib/user-evaluation";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Alert } from "@/components/ui/alert";
 import {
   Search,
   CheckCircle,
@@ -19,6 +23,7 @@ import {
   FolderOpen,
   Users,
   AlertTriangle,
+  Save,
 } from "lucide-react";
 
 export type WorkflowStage = "SELF" | "CROSS_CHECK" | "REVIEW" | "APPROVE";
@@ -169,10 +174,19 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [queueBanner, setQueueBanner] = useState<string | null>(null);
 
+  // Chế độ đánh giá nhanh theo Trụ cột (cho stage === "SELF")
+  const [activePillarCode, setActivePillarCode] = useState<string>("");
+  const [scoreFilter, setScoreFilter] = useState<"ALL" | "UNSCORED" | "SCORED">("ALL");
+  const [inlineScores, setInlineScores] = useState<Record<number, number | null>>({});
+  const [inlineNa, setInlineNa] = useState<Record<number, boolean>>({});
+  const [inlineComments, setInlineComments] = useState<Record<number, string>>({});
+  const [batchSaving, setBatchSaving] = useState(false);
+  const [uploadingRowId, setUploadingRowId] = useState<number | null>(null);
+
   const fetchAssessments = useCallback(async () => {
     const params = new URLSearchParams({ stage });
-    if (pillar !== "ALL") params.set("pillar", pillar);
-    if (search.trim()) params.set("q", search.trim());
+    if (stage !== "SELF" && pillar !== "ALL") params.set("pillar", pillar);
+    if (stage !== "SELF" && search.trim()) params.set("q", search.trim());
 
     const aRes = await fetch(`/api/assessments?${params.toString()}`);
     return aRes.ok ? await aRes.json() : null;
@@ -398,6 +412,266 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
     await load();
   };
 
+  // Nhóm tiêu chí theo từng Trụ cột (cho stage === "SELF")
+  const pillarGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      { code: string; name: string; items: AssessmentItem[]; scoredCount: number }
+    >();
+    for (const item of items) {
+      const code = item.criterion.pillar.code;
+      const name = item.criterion.pillar.name;
+      const cur = map.get(code) || { code, name, items: [], scoredCount: 0 };
+      cur.items.push(item);
+      const effIsNa =
+        inlineNa[item.id] !== undefined
+          ? inlineNa[item.id]
+          : item.mySelfEntry?.status === "PROPOSED_NA" ||
+            item.status === "NA_PENDING" ||
+            item.status === "NA_APPROVED";
+      const effScore = effIsNa
+        ? null
+        : inlineScores[item.id] !== undefined
+        ? inlineScores[item.id]
+        : item.mySelfEntry?.score ?? item.selfScore ?? null;
+      if (effScore !== null || effIsNa) {
+        cur.scoredCount++;
+      }
+      map.set(code, cur);
+    }
+    return Array.from(map.values());
+  }, [items, inlineScores, inlineNa]);
+
+  const effectivePillarCode = useMemo(() => {
+    if (activePillarCode && pillarGroups.some((g) => g.code === activePillarCode)) {
+      return activePillarCode;
+    }
+    return pillarGroups[0]?.code || "";
+  }, [activePillarCode, pillarGroups]);
+
+  const activeGroup = useMemo(
+    () => pillarGroups.find((g) => g.code === effectivePillarCode) || null,
+    [pillarGroups, effectivePillarCode]
+  );
+
+  const filteredPillarItems = useMemo(() => {
+    if (!activeGroup) return [];
+    const q = search.trim().toLowerCase();
+    return activeGroup.items.filter((item) => {
+      if (q) {
+        const hay = `${item.criterion.code} ${item.criterion.groupName} ${item.criterion.name}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      const effIsNa =
+        inlineNa[item.id] !== undefined
+          ? inlineNa[item.id]
+          : item.mySelfEntry?.status === "PROPOSED_NA" ||
+            item.status === "NA_PENDING" ||
+            item.status === "NA_APPROVED";
+      const effScore = effIsNa
+        ? null
+        : inlineScores[item.id] !== undefined
+        ? inlineScores[item.id]
+        : item.mySelfEntry?.score ?? item.selfScore ?? null;
+      const isScored = effScore !== null || effIsNa;
+      if (scoreFilter === "UNSCORED" && isScored) return false;
+      if (scoreFilter === "SCORED" && !isScored) return false;
+      return true;
+    });
+  }, [activeGroup, search, scoreFilter, inlineScores, inlineNa]);
+
+  const dirtyItemsInPillar = useMemo(() => {
+    if (!activeGroup) return [];
+    return activeGroup.items.filter(
+      (item) =>
+        inlineScores[item.id] !== undefined ||
+        inlineNa[item.id] !== undefined ||
+        inlineComments[item.id] !== undefined
+    );
+  }, [activeGroup, inlineScores, inlineNa, inlineComments]);
+
+  const handleRowFileUpload = async (item: AssessmentItem, fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setUploadingRowId(item.id);
+    setQueueBanner(null);
+
+    const uploadedIds: number[] = [];
+    const errors: string[] = [];
+
+    for (const file of Array.from(fileList)) {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("title", `${item.criterion.code} - ${file.name}`);
+      try {
+        const res = await fetch("/api/evidences/upload", {
+          method: "POST",
+          body: fd,
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errors.push(`${file.name}: ${d.error || "Tải lên thất bại"}`);
+        } else if (d.evidence?.id) {
+          uploadedIds.push(d.evidence.id);
+        }
+      } catch {
+        errors.push(`${file.name}: Lỗi kết nối`);
+      }
+    }
+
+    if (uploadedIds.length > 0) {
+      const existingIds = (
+        item.mySelfEntry?.evidences?.length
+          ? item.mySelfEntry.evidences
+          : item.evidences.map((x) => x.evidence)
+      ).map((e) => e.id);
+      const mergedIds = Array.from(new Set([...existingIds, ...uploadedIds]));
+
+      const effIsNa =
+        inlineNa[item.id] !== undefined
+          ? inlineNa[item.id]
+          : item.mySelfEntry?.status === "PROPOSED_NA" ||
+            item.status === "NA_PENDING" ||
+            item.status === "NA_APPROVED";
+      const effScore = effIsNa
+        ? null
+        : inlineScores[item.id] !== undefined
+        ? inlineScores[item.id]
+        : item.mySelfEntry?.score ?? item.selfScore ?? null;
+      const effComment =
+        inlineComments[item.id] !== undefined
+          ? inlineComments[item.id]
+          : item.mySelfEntry?.comment ?? undefined;
+
+      const saveRes = await fetch("/api/assessments/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "SAVE_DRAFT",
+          items: [
+            {
+              assessmentId: item.id,
+              score: effScore,
+              isNa: effIsNa,
+              comment: effComment,
+              evidenceIds: mergedIds,
+            },
+          ],
+        }),
+      });
+      if (saveRes.ok) {
+        setQueueBanner(
+          `Đã tải lên và đính kèm ${uploadedIds.length} tệp bằng chứng cho ${item.criterion.code}.`
+        );
+        await load();
+      } else {
+        const errData = await saveRes.json().catch(() => ({}));
+        setQueueBanner(errData.error || "Không thể gắn tệp bằng chứng vào tiêu chí.");
+      }
+    } else if (errors.length > 0) {
+      setQueueBanner(errors.join("; "));
+    }
+
+    setUploadingRowId(null);
+  };
+
+  const handleBatchSavePillar = async (action: "SAVE_DRAFT" | "SUBMIT") => {
+    if (!activeGroup) return;
+    const targetList =
+      action === "SAVE_DRAFT"
+        ? dirtyItemsInPillar
+        : activeGroup.items.filter((item) => {
+            const effIsNa =
+              inlineNa[item.id] !== undefined
+                ? inlineNa[item.id]
+                : item.mySelfEntry?.status === "PROPOSED_NA" ||
+                  item.status === "NA_PENDING" ||
+                  item.status === "NA_APPROVED";
+            const effScore = effIsNa
+              ? null
+              : inlineScores[item.id] !== undefined
+              ? inlineScores[item.id]
+              : item.mySelfEntry?.score ?? item.selfScore ?? null;
+            return effScore !== null || effIsNa;
+          });
+
+    if (targetList.length === 0) {
+      setQueueBanner(
+        action === "SAVE_DRAFT"
+          ? "Chưa có thay đổi nào cần lưu nháp trong trụ cột này."
+          : "Vui lòng chọn điểm (0–5) hoặc N/A cho ít nhất 1 tiêu chí trước khi hoàn tất trụ cột."
+      );
+      return;
+    }
+
+    setBatchSaving(true);
+    setQueueBanner(null);
+    try {
+      const payloadItems = targetList.map((item) => {
+        const effIsNa =
+          inlineNa[item.id] !== undefined
+            ? inlineNa[item.id]
+            : item.mySelfEntry?.status === "PROPOSED_NA" ||
+              item.status === "NA_PENDING" ||
+              item.status === "NA_APPROVED";
+        const effScore = effIsNa
+          ? null
+          : inlineScores[item.id] !== undefined
+          ? inlineScores[item.id]
+          : item.mySelfEntry?.score ?? item.selfScore ?? null;
+        return {
+          assessmentId: item.id,
+          score: effScore,
+          isNa: effIsNa,
+          comment:
+            inlineComments[item.id] !== undefined
+              ? inlineComments[item.id]
+              : item.mySelfEntry?.comment ?? undefined,
+        };
+      });
+
+      const res = await fetch("/api/assessments/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, items: payloadItems }),
+      });
+      const d = await res.json().catch(() => ({}));
+      setBatchSaving(false);
+      if (!res.ok) {
+        setQueueBanner(d.error || "Lưu đánh giá theo trụ cột thất bại.");
+        return;
+      }
+
+      const savedIds = new Set(targetList.map((t) => t.id));
+      setInlineScores((prev) => {
+        const next = { ...prev };
+        savedIds.forEach((id) => delete next[id]);
+        return next;
+      });
+      setInlineNa((prev) => {
+        const next = { ...prev };
+        savedIds.forEach((id) => delete next[id]);
+        return next;
+      });
+      setInlineComments((prev) => {
+        const next = { ...prev };
+        savedIds.forEach((id) => delete next[id]);
+        return next;
+      });
+
+      setQueueBanner(
+        action === "SUBMIT"
+          ? `Đã hoàn tất & lưu ${d.updatedCount} tiêu chí thuộc trụ cột ${activeGroup.code}.`
+          : `Đã lưu nháp ${d.updatedCount} tiêu chí thuộc trụ cột ${activeGroup.code}.`
+      );
+      invalidateTaskCounts();
+      window.dispatchEvent(new Event("dbi:refresh-counts"));
+      await load();
+    } catch {
+      setBatchSaving(false);
+      setQueueBanner("Không thể kết nối tới máy chủ khi lưu đánh giá.");
+    }
+  };
+
   const steps = [
     { n: 1, label: "1. Tự đánh giá" },
     { n: 2, label: "2. Kiểm tra chéo" },
@@ -435,138 +709,432 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
         </div>
 
         {queueBanner && (
-          <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium flex items-center justify-between gap-2">
-            <span>{queueBanner}</span>
+          <Alert className="flex items-center justify-between gap-2 border-blue-200 bg-blue-50 text-blue-900">
+            <span className="text-xs font-medium">{queueBanner}</span>
             <button
               type="button"
               onClick={() => setQueueBanner(null)}
-              className="text-blue-600 hover:underline cursor-pointer shrink-0"
+              className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer shrink-0"
             >
               Đóng
             </button>
-          </div>
+          </Alert>
         )}
 
-        {/* Bộ lọc hàng đợi */}
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap gap-3 items-center">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm mã tiêu chí hoặc nội dung..."
-              className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-lg text-sm"
-            />
-          </div>
-          <select
-            value={pillar}
-            onChange={(e) => setPillar(e.target.value)}
-            className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm"
-          >
-            <option value="ALL">Tất cả trụ cột ({pillars.length})</option>
-            {pillars.map((p) => (
-              <option key={p.id} value={p.code}>
-                {p.code} - {p.name}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs font-semibold text-slate-600">
-            Hàng đợi cần xử lý: {items.length} tiêu chí
-          </span>
-        </div>
-
-        {/* Bảng hàng đợi bước hiện tại */}
-        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          {loading ? (
-            <div className="p-8 text-center text-slate-500">Đang tải hàng đợi xử lý...</div>
-          ) : items.length === 0 ? (
-            <div className="p-8 text-center text-slate-500">
-              Hiện không có tiêu chí nào trong hàng đợi bước này cho tài khoản của bạn.
-            </div>
+        {stage === "SELF" ? (
+          loading ? (
+            <Card>
+              <CardContent className="p-8 text-center text-muted-foreground text-sm">
+                Đang tải danh sách đánh giá theo trụ cột...
+              </CardContent>
+            </Card>
+          ) : pillarGroups.length === 0 ? (
+            <Card>
+              <CardContent className="p-8 text-center text-muted-foreground text-sm">
+                Hiện không có tiêu chí nào được phân công cho tài khoản của bạn.
+              </CardContent>
+            </Card>
           ) : (
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
-                <tr>
-                  <th className="py-3 px-4">Mã</th>
-                  <th className="py-3 px-3">Trụ cột / Tiêu chí</th>
-                  <th className="py-3 px-2 text-center">
-                    {stage === "SELF" ? "Điểm đánh giá" : "Tự chấm"}
-                  </th>
-                  {stage !== "SELF" && <th className="py-3 px-2 text-center">Kiểm tra chéo</th>}
-                  <th className="py-3 px-2 text-center">
-                    {stage === "SELF" ? "Điểm tổng hợp" : "Đề xuất chốt"}
-                  </th>
-                  <th className="py-3 px-2 text-center">Bằng chứng</th>
-                  <th className="py-3 px-3">Trạng thái</th>
-                  <th className="py-3 px-4 text-right">Xử lý</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {items.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50">
-                    <td className="py-3 px-4 font-bold text-blue-700">{item.criterion.code}</td>
-                    <td className="py-3 px-3 max-w-md">
-                      <div className="text-xs text-slate-500">
-                        {item.criterion.pillar.name} • {item.criterion.groupName}
-                      </div>
-                      <div className="font-medium text-slate-900 line-clamp-2">
-                        {item.criterion.name}
-                      </div>
-                    </td>
-                    <td className="py-3 px-2 text-center font-semibold">
-                      <div>
-                        {stage === "SELF"
-                          ? item.mySelfEntry?.score ?? item.selfScore ?? "—"
-                          : item.selfScoreWeighted ?? item.selfScore ?? "—"}
-                      </div>
-                      {item.selfProgress && item.selfProgress.total > 1 && (
-                        <div className="text-[10px] font-medium text-blue-600">
-                          {item.selfProgress.submitted}/{item.selfProgress.total} người
-                        </div>
-                      )}
-                    </td>
-                    {stage !== "SELF" && (
-                      <td className="py-3 px-2 text-center font-semibold text-indigo-700">
-                        {item.crossCheckScore ?? "—"}
-                      </td>
-                    )}
-                    <td className="py-3 px-2 text-center font-bold text-emerald-700">
-                      {stage === "SELF" ? item.selfScoreWeighted ?? item.selfScore ?? "—" : item.finalScore ?? "—"}
-                    </td>
-                    <td className="py-3 px-2 text-center text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1">
-                        <FileText className="w-3.5 h-3.5" />
-                        {item.evidences.length}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3">
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${meta.badge}`}>
-                        {stage === "SELF"
-                          ? item.status === "DRAFT"
-                            ? "Chưa hoàn tất"
-                            : item.status === "SUBMITTED" || item.status === "LOCKED"
-                            ? "Đã đánh giá"
-                            : item.status === "NA_PENDING" || item.status === "NA_APPROVED"
-                            ? "Đề xuất N/A"
-                            : item.status
-                          : item.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <button
-                        onClick={() => openItem(item)}
-                        className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
+            <div className="space-y-4">
+              {/* Thanh chọn Trụ cột dạng pill ngang */}
+              <div className="bg-card border border-border rounded-xl px-4 py-3 flex flex-wrap items-center gap-2">
+                {pillarGroups.map((g) => {
+                  const isActive = g.code === effectivePillarCode;
+                  return (
+                    <button
+                      key={g.code}
+                      type="button"
+                      onClick={() => setActivePillarCode(g.code)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        isActive
+                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                          : "bg-background text-muted-foreground border-border hover:bg-accent hover:text-foreground"
+                      }`}
+                    >
+                      <span>{g.code} - {g.name}</span>
+                      <span
+                        className={`text-[11px] px-1.5 py-0.2 rounded-full font-semibold ${
+                          isActive
+                            ? "bg-primary-foreground/20 text-primary-foreground"
+                            : "bg-muted text-foreground"
+                        }`}
                       >
-                        {stage === "SELF" ? "Đánh giá" : `Thực hiện bước ${meta.step}`}
-                      </button>
-                    </td>
-                  </tr>
+                        {g.scoredCount}/{g.items.length}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Bộ thang điểm chung 0-5 cho toàn trụ cột */}
+              <Card>
+                <CardContent className="p-3.5">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                    Thang điểm chuẩn áp dụng chung (0–5)
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+                    {STANDARD_LEVEL_RUBRIC.map((r) => (
+                      <div
+                        key={r.level}
+                        className="rounded-lg border border-border bg-muted/40 p-2 space-y-0.5"
+                      >
+                        <div className="font-bold text-blue-700">
+                          {r.level} — {r.name}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground leading-snug">
+                          {r.desc}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Thanh lọc & Lưu hàng loạt theo trụ cột */}
+              {activeGroup && (
+                <Card>
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+                        <div className="relative flex-1 max-w-xs">
+                          <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
+                          <Input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder={`Tìm trong trụ cột ${activeGroup.code}...`}
+                            className="pl-8 h-8 text-xs"
+                          />
+                        </div>
+                        <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5 text-xs">
+                          {(
+                            [
+                              { k: "ALL", label: `Tất cả (${activeGroup.items.length})` },
+                              { k: "UNSCORED", label: "Chưa chấm" },
+                              { k: "SCORED", label: "Đã chấm" },
+                            ] as const
+                          ).map((f) => (
+                            <button
+                              key={f.k}
+                              type="button"
+                              onClick={() => setScoreFilter(f.k)}
+                              className={`px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors ${
+                                scoreFilter === f.k
+                                  ? "bg-background text-foreground shadow-xs"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {f.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={batchSaving || dirtyItemsInPillar.length === 0}
+                          onClick={() => void handleBatchSavePillar("SAVE_DRAFT")}
+                          className="text-xs"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          Lưu nháp ({dirtyItemsInPillar.length})
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={batchSaving}
+                          onClick={() => void handleBatchSavePillar("SUBMIT")}
+                          className="text-xs bg-blue-600 hover:bg-blue-700 text-white"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          {batchSaving
+                            ? "Đang lưu..."
+                            : `Hoàn tất & Lưu trụ cột ${activeGroup.code}`}
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Bảng chấm nhanh từng tiêu chí trong Trụ cột */}
+                    <div className="border border-border rounded-lg overflow-x-auto">
+                      <table className="w-full text-sm text-left">
+                        <thead className="bg-muted/60 text-xs uppercase text-muted-foreground border-b border-border">
+                          <tr>
+                            <th className="py-2.5 px-3 w-24">Mã</th>
+                            <th className="py-2.5 px-3">Nhóm &amp; Tiêu chí</th>
+                            <th className="py-2.5 px-3 text-center w-72">Chấm điểm nhanh (0–5 / N/A)</th>
+                            <th className="py-2.5 px-3 w-48">Ghi chú nhanh</th>
+                            <th className="py-2.5 px-3 text-right w-44">Bằng chứng (Up file)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/70">
+                          {filteredPillarItems.map((item) => {
+                            const effIsNa =
+                              inlineNa[item.id] !== undefined
+                                ? inlineNa[item.id]
+                                : item.mySelfEntry?.status === "PROPOSED_NA" ||
+                                  item.status === "NA_PENDING" ||
+                                  item.status === "NA_APPROVED";
+                            const effScore = effIsNa
+                              ? null
+                              : inlineScores[item.id] !== undefined
+                              ? inlineScores[item.id]
+                              : item.mySelfEntry?.score ?? item.selfScore ?? null;
+                            const effComment =
+                              inlineComments[item.id] !== undefined
+                                ? inlineComments[item.id]
+                                : item.mySelfEntry?.comment ?? "";
+                            const isDirty =
+                              inlineScores[item.id] !== undefined ||
+                              inlineNa[item.id] !== undefined ||
+                              inlineComments[item.id] !== undefined;
+                            const rowEvidences = item.mySelfEntry?.evidences?.length
+                              ? item.mySelfEntry.evidences
+                              : item.evidences.map((x) => x.evidence);
+
+                            return (
+                              <tr
+                                key={item.id}
+                                className={`hover:bg-muted/30 ${isDirty ? "bg-blue-50/40" : ""}`}
+                              >
+                                <td className="py-2.5 px-3 align-top font-bold text-blue-700 text-xs whitespace-nowrap">
+                                  <div>{item.criterion.code}</div>
+                                  {isDirty && (
+                                    <span className="text-[10px] font-semibold text-amber-600">
+                                      Chưa lưu
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-3 align-top">
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {item.criterion.groupName}
+                                  </div>
+                                  <div className="font-medium text-foreground text-xs leading-snug">
+                                    {item.criterion.name}
+                                  </div>
+                                  {item.criterion.evidenceHint && (
+                                    <div className="text-[11px] text-muted-foreground/90 mt-0.5 leading-snug">
+                                      Gợi ý: {item.criterion.evidenceHint}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-3 align-top">
+                                  <div className="flex items-center justify-center gap-1">
+                                    {[0, 1, 2, 3, 4, 5].map((lv) => {
+                                      const picked = !effIsNa && effScore === lv;
+                                      return (
+                                        <button
+                                          key={lv}
+                                          type="button"
+                                          title={`${lv} — ${STANDARD_LEVEL_RUBRIC[lv].name}`}
+                                          onClick={() => {
+                                            setInlineNa((prev) => ({ ...prev, [item.id]: false }));
+                                            setInlineScores((prev) => ({ ...prev, [item.id]: lv }));
+                                          }}
+                                          className={`w-8 h-8 rounded-md text-xs font-bold border transition-all cursor-pointer ${
+                                            picked
+                                              ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                                              : "bg-background text-foreground border-input hover:bg-accent"
+                                          }`}
+                                        >
+                                          {lv}
+                                        </button>
+                                      );
+                                    })}
+                                    <button
+                                      type="button"
+                                      title="Không áp dụng (N/A)"
+                                      onClick={() => {
+                                        setInlineNa((prev) => ({ ...prev, [item.id]: true }));
+                                        setInlineScores((prev) => ({ ...prev, [item.id]: null }));
+                                      }}
+                                      className={`h-8 px-2 rounded-md text-[11px] font-bold border transition-all cursor-pointer ${
+                                        effIsNa
+                                          ? "bg-amber-500 text-white border-amber-500 shadow-xs"
+                                          : "bg-background text-amber-700 border-amber-300 hover:bg-amber-50"
+                                      }`}
+                                    >
+                                      N/A
+                                    </button>
+                                  </div>
+                                </td>
+                                <td className="py-2.5 px-3 align-top">
+                                  <Input
+                                    value={effComment}
+                                    onChange={(e) =>
+                                      setInlineComments((prev) => ({
+                                        ...prev,
+                                        [item.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder={effIsNa ? "Lý do N/A..." : "Ghi chú..."}
+                                    className="h-8 text-xs"
+                                  />
+                                </td>
+                                <td className="py-2.5 px-3 align-top text-right">
+                                  <div className="flex flex-col items-end gap-1">
+                                    <label className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium text-foreground cursor-pointer whitespace-nowrap">
+                                      <Upload className="w-3 h-3" />
+                                      <span>
+                                        {uploadingRowId === item.id ? "Đang tải..." : "Tải file lên"}
+                                      </span>
+                                      <input
+                                        type="file"
+                                        multiple
+                                        disabled={uploadingRowId === item.id}
+                                        onChange={(e) => {
+                                          void handleRowFileUpload(item, e.target.files);
+                                          e.target.value = "";
+                                        }}
+                                        className="hidden"
+                                      />
+                                    </label>
+                                    {rowEvidences.length > 0 && (
+                                      <div className="flex flex-wrap justify-end gap-1 max-w-[170px]">
+                                        {rowEvidences.map((ev) =>
+                                          ev.referenceUrl ? (
+                                            <a
+                                              key={ev.id}
+                                              href={ev.referenceUrl}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              title={ev.title}
+                                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-medium max-w-[160px] truncate hover:underline"
+                                            >
+                                              <FileText className="w-2.5 h-2.5 shrink-0" />
+                                              <span className="truncate">{ev.title}</span>
+                                            </a>
+                                          ) : (
+                                            <span
+                                              key={ev.id}
+                                              title={ev.title}
+                                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-muted text-foreground text-[10px] max-w-[160px] truncate"
+                                            >
+                                              <FileText className="w-2.5 h-2.5 shrink-0" />
+                                              <span className="truncate">{ev.title}</span>
+                                            </span>
+                                          )
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          )
+        ) : (
+          <>
+            {/* Bộ lọc hàng đợi */}
+            <div className="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap gap-3 items-center">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tìm mã tiêu chí hoặc nội dung..."
+                  className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-lg text-sm"
+                />
+              </div>
+              <select
+                value={pillar}
+                onChange={(e) => setPillar(e.target.value)}
+                className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm"
+              >
+                <option value="ALL">Tất cả trụ cột ({pillars.length})</option>
+                {pillars.map((p) => (
+                  <option key={p.id} value={p.code}>
+                    {p.code} - {p.name}
+                  </option>
                 ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+              </select>
+              <span className="text-xs font-semibold text-slate-600">
+                Hàng đợi cần xử lý: {items.length} tiêu chí
+              </span>
+            </div>
+
+            {/* Bảng hàng đợi bước hiện tại */}
+            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+              {loading ? (
+                <div className="p-8 text-center text-slate-500">Đang tải hàng đợi xử lý...</div>
+              ) : items.length === 0 ? (
+                <div className="p-8 text-center text-slate-500">
+                  Hiện không có tiêu chí nào trong hàng đợi bước này cho tài khoản của bạn.
+                </div>
+              ) : (
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th className="py-3 px-4">Mã</th>
+                      <th className="py-3 px-3">Trụ cột / Tiêu chí</th>
+                      <th className="py-3 px-2 text-center">Tự chấm</th>
+                      <th className="py-3 px-2 text-center">Kiểm tra chéo</th>
+                      <th className="py-3 px-2 text-center">Đề xuất chốt</th>
+                      <th className="py-3 px-2 text-center">Bằng chứng</th>
+                      <th className="py-3 px-3">Trạng thái</th>
+                      <th className="py-3 px-4 text-right">Xử lý</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {items.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50">
+                        <td className="py-3 px-4 font-bold text-blue-700">{item.criterion.code}</td>
+                        <td className="py-3 px-3 max-w-md">
+                          <div className="text-xs text-slate-500">
+                            {item.criterion.pillar.name} • {item.criterion.groupName}
+                          </div>
+                          <div className="font-medium text-slate-900 line-clamp-2">
+                            {item.criterion.name}
+                          </div>
+                        </td>
+                        <td className="py-3 px-2 text-center font-semibold">
+                          <div>{item.selfScoreWeighted ?? item.selfScore ?? "—"}</div>
+                          {item.selfProgress && item.selfProgress.total > 1 && (
+                            <div className="text-[10px] font-medium text-blue-600">
+                              {item.selfProgress.submitted}/{item.selfProgress.total} người
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-center font-semibold text-indigo-700">
+                          {item.crossCheckScore ?? "—"}
+                        </td>
+                        <td className="py-3 px-2 text-center font-bold text-emerald-700">
+                          {item.finalScore ?? "—"}
+                        </td>
+                        <td className="py-3 px-2 text-center text-xs text-slate-600">
+                          <span className="inline-flex items-center gap-1">
+                            <FileText className="w-3.5 h-3.5" />
+                            {item.evidences.length}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3">
+                          <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${meta.badge}`}>
+                            {item.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            onClick={() => openItem(item)}
+                            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
+                          >
+                            Thực hiện bước {meta.step}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
       {/* Modal chuyên biệt đúng bước */}
