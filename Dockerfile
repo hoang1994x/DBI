@@ -18,7 +18,7 @@ COPY dbi-webapp/ ./
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_OPTIONS=--max-old-space-size=1536
 
-RUN npm run build
+RUN --mount=type=cache,target=/workspace/dbi-webapp/.next/cache npm run build
 
 FROM node:22-alpine AS runner
 
