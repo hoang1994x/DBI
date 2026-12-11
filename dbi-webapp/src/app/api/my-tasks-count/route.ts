@@ -15,71 +15,32 @@ export async function GET() {
     return NextResponse.json({ selfCount: 0, crossCheckCount: 0, reviewCount: 0, approveCount: 0 });
   }
 
-  const [selfCount, crossCheckCount, reviewCount, approveCount] = await Promise.all([
-    prisma.assessment.count({
-      where: {
-        cycleId: cycle.id,
-        criterion: { pillar: { isActive: true } },
-        status: { in: [AssessmentStatus.DRAFT, AssessmentStatus.RETURNED_ASSESSOR] },
-        OR: [
-          {
-            selfAssessments: {
-              some: {
-                assessorId: user.id,
-                status: { in: [SelfEntryStatus.DRAFT, SelfEntryStatus.RETURNED] },
-              },
+  const selfCount = await prisma.assessment.count({
+    where: {
+      cycleId: cycle.id,
+      criterion: { pillar: { isActive: true } },
+      status: { in: [AssessmentStatus.DRAFT, AssessmentStatus.RETURNED_ASSESSOR] },
+      OR: [
+        {
+          selfAssessments: {
+            some: {
+              assessorId: user.id,
+              status: { in: [SelfEntryStatus.DRAFT, SelfEntryStatus.RETURNED] },
             },
           },
-          {
-            selfAssessments: { none: {} },
-            assignment: { assessorId: user.id },
-          },
-        ],
-      },
-    }),
-    prisma.assessment.count({
-      where: {
-        cycleId: cycle.id,
-        status: AssessmentStatus.SUBMITTED,
-        assignment: { crossCheckerId: user.id },
-      },
-    }),
-    prisma.assessment.count({
-      where: {
-        cycleId: cycle.id,
-        status: {
-          in: [
-            AssessmentStatus.CROSS_CHECKED,
-            AssessmentStatus.RETURNED_REVIEWER,
-            AssessmentStatus.NA_PENDING,
-          ],
         },
-        assignment: { reviewerId: user.id },
-      },
-    }),
-    prisma.assessment.count({
-      where: {
-        cycleId: cycle.id,
-        ...(cycle.approvalLevels === 1
-          ? {
-              status: { in: [AssessmentStatus.REVIEWED, AssessmentStatus.NA_PENDING] },
-              assignment: { approverL1Id: user.id },
-            }
-          : {
-              OR: [
-                {
-                  status: { in: [AssessmentStatus.REVIEWED, AssessmentStatus.NA_PENDING] },
-                  assignment: { approverL1Id: user.id },
-                },
-                {
-                  status: AssessmentStatus.APPROVAL_L1,
-                  assignment: { approverL2Id: user.id },
-                },
-              ],
-            }),
-      },
-    }),
-  ]);
+        {
+          selfAssessments: { none: {} },
+          assignment: { assessorId: user.id },
+        },
+      ],
+    },
+  });
 
-  return NextResponse.json({ selfCount, crossCheckCount, reviewCount, approveCount });
+  return NextResponse.json({
+    selfCount,
+    crossCheckCount: 0,
+    reviewCount: 0,
+    approveCount: 0,
+  });
 }

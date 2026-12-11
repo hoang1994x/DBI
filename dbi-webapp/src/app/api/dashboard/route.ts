@@ -50,14 +50,29 @@ export async function GET(req: NextRequest) {
       cycleId: cycle.id,
       criterion: { pillar: { isActive: true } },
     },
-    include: {
-      criterion: { include: { pillar: true } },
+    select: {
+      id: true,
+      criterionId: true,
+      status: true,
+      selfScore: true,
+      selfScoreWeighted: true,
+      crossCheckScore: true,
+      finalScore: true,
+      target2027: true,
+      target2030: true,
+      criterion: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          pillarId: true,
+          pillar: { select: { code: true, weight: true } },
+        },
+      },
       assignment: {
-        include: {
+        select: {
           assessor: {
             select: {
-              id: true,
-              fullName: true,
               department: { select: { id: true, code: true, name: true } },
             },
           },

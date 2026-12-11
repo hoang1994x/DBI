@@ -324,6 +324,7 @@ export default function AdminPage() {
         return;
       }
       setRandomPreview(null);
+      setSelectedAssessors([]);
       setMsg({
         type: "ok",
         text: `Đã áp dụng phân công (${assignMode}) thành công cho ${d.updatedCount} tiêu chí.`,
