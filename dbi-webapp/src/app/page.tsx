@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
+import { loadSessionCached } from "@/lib/session-cache";
 import {
   Radar,
   RadarChart,
@@ -76,13 +77,21 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/dashboard")
-      .then((r) => r.json())
+    let active = true;
+    loadSessionCached()
+      .then(() => fetch("/api/dashboard"))
+      .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
+        if (!active) return;
         setData(d);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const milestoneEntries =
@@ -106,7 +115,7 @@ export default function DashboardPage() {
   const MILESTONE_COLORS = ["#f59e0b", "#10b981", "#8b5cf6", "#ec4899", "#06b6d4"];
 
   const radarData =
-    data?.pillars.map((p) => {
+    data?.pillars?.map((p) => {
       const point: Record<string, string | number> = {
         pillar: p.code,
         fullName: p.name,

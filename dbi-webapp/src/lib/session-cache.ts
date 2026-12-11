@@ -55,23 +55,26 @@ export async function loadSessionCached(force = false): Promise<SessionSnapshot>
 
   if (inflightSession) return inflightSession;
 
-  inflightSession = Promise.all([
-    fetch("/api/auth/me").then((res) => {
+  // Chờ /api/auth/me xong trước để SSO kịp gắn cookie dbi_session rồi mới gọi /api/my-tasks-count
+  inflightSession = fetch("/api/auth/me")
+    .then((res) => {
       if (!res.ok) throw new Error("Unauthenticated");
       return res.json();
-    }),
-    fetch("/api/my-tasks-count").then((res) =>
-      res.ok
-        ? (res.json() as Promise<{
-            selfCount?: number;
-            crossCheckCount?: number;
-            reviewCount?: number;
-            approveCount?: number;
-          }>)
-        : Promise.resolve({} as Record<string, number | undefined>)
-    ),
-  ])
-    .then(([meData, counts]) => {
+    })
+    .then(async (meData) => {
+      const counts = await fetch("/api/my-tasks-count")
+        .then((res) =>
+          res.ok
+            ? (res.json() as Promise<{
+                selfCount?: number;
+                crossCheckCount?: number;
+                reviewCount?: number;
+                approveCount?: number;
+              }>)
+            : ({} as Record<string, number | undefined>)
+        )
+        .catch(() => ({} as Record<string, number | undefined>));
+
       const next: SessionSnapshot = {
         user: meData.user,
         taskCounts: {

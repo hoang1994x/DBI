@@ -64,10 +64,10 @@ export async function verifySessionToken(
 export function attachSessionCookies(
   res: NextResponse,
   sessionToken: string,
-  hrmAccessToken?: string | null
+  _hrmAccessToken?: string | null
 ) {
   const secure = process.env.NODE_ENV === "production";
-  // Host-Only cookies (không đặt domain .dkpharma.io.vn để tránh ghi đè cookie chung của các app nội bộ khác)
+  // Host-Only cookie (không đặt domain .dkpharma.io.vn để tránh ghi đè cookie chung của các app nội bộ khác)
   res.cookies.set(SESSION_COOKIE, sessionToken, {
     httpOnly: true,
     secure,
@@ -76,15 +76,14 @@ export function attachSessionCookies(
     maxAge: 60 * 60 * 24,
   });
 
-  if (hrmAccessToken) {
-    res.cookies.set(HRM_TOKEN_COOKIE, hrmAccessToken, {
-      httpOnly: true,
-      secure,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 12,
-    });
-  }
+  // Dọn cookie thừa cũ (nếu trình duyệt còn lưu từ phiên bản trước)
+  res.cookies.set(HRM_TOKEN_COOKIE, "", {
+    httpOnly: true,
+    secure,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
 
   res.cookies.set(LOGOUT_FLAG_COOKIE, "", {
     httpOnly: true,
@@ -101,17 +100,13 @@ export async function getSharedHrmTokensFromCookies(): Promise<{
   loggedOutLocally: boolean;
 }> {
   const cookieStore = await cookies();
-  const loggedOutLocally = cookieStore.get(LOGOUT_FLAG_COOKIE)?.value === "1";
 
-  let accessToken: string | null =
-    cookieStore.get(HRM_TOKEN_COOKIE)?.value || null;
-  if (!accessToken) {
-    for (const name of SHARED_ACCESS_COOKIE_NAMES) {
-      const val = cookieStore.get(name)?.value?.trim();
-      if (val) {
-        accessToken = val;
-        break;
-      }
+  let accessToken: string | null = null;
+  for (const name of SHARED_ACCESS_COOKIE_NAMES) {
+    const val = cookieStore.get(name)?.value?.trim();
+    if (val) {
+      accessToken = val;
+      break;
     }
   }
 
@@ -124,7 +119,7 @@ export async function getSharedHrmTokensFromCookies(): Promise<{
     }
   }
 
-  return { accessToken, refreshToken, loggedOutLocally };
+  return { accessToken, refreshToken, loggedOutLocally: false };
 }
 
 export async function trySharedCookieSso(options?: {
@@ -170,36 +165,59 @@ export async function trySharedCookieSso(options?: {
   return null;
 }
 
-export async function getCurrentUser() {
+export async function getCurrentUser(options?: { skipSsoFallback?: boolean }) {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
-  if (!token) return null;
 
-  const payload = await verifySessionToken(token);
-  if (!payload) return null;
+  if (token) {
+    const payload = await verifySessionToken(token);
+    if (payload) {
+      const user = await prisma.user.findUnique({
+        where: { id: payload.userId },
+        select: {
+          id: true,
+          hrmId: true,
+          username: true,
+          email: true,
+          fullName: true,
+          role: true,
+          departmentId: true,
+          position: true,
+          avatar: true,
+          dataSource: true,
+          isActive: true,
+          department: {
+            select: { id: true, code: true, name: true },
+          },
+        },
+      });
 
-  const user = await prisma.user.findUnique({
-    where: { id: payload.userId },
-    select: {
-      id: true,
-      hrmId: true,
-      username: true,
-      email: true,
-      fullName: true,
-      role: true,
-      departmentId: true,
-      position: true,
-      avatar: true,
-      dataSource: true,
-      isActive: true,
-      department: {
-        select: { id: true, code: true, name: true },
-      },
-    },
-  });
+      if (user && user.isActive) return user;
+    }
+  }
 
-  if (!user || !user.isActive) return null;
-  return user;
+  // Fallback đọc cookie chung .dkpharma.io.vn nếu chưa kịp tạo dbi_session
+  if (!options?.skipSsoFallback) {
+    const sso = await trySharedCookieSso();
+    if (sso?.user && sso.user.isActive) {
+      return {
+        id: sso.user.id,
+        hrmId: sso.user.hrmId,
+        username: sso.user.username,
+        email: sso.user.email,
+        fullName: sso.user.fullName,
+        role: sso.user.role,
+        departmentId: sso.user.departmentId,
+        position: sso.user.position,
+        avatar: sso.user.avatar,
+        dataSource: sso.user.dataSource,
+        isActive: sso.user.isActive,
+        department: sso.user.department,
+      };
+    }
+  }
+
+  return null;
 }
 
 export type AuthenticatedUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;

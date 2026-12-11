@@ -472,8 +472,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
                   <a
                     href={PORTAL_URL}
-                    target="_blank"
-                    rel="noreferrer"
                     onClick={() => setUserMenuOpen(false)}
                     className="flex items-center gap-2.5 px-4 py-2 text-[13px] transition-colors"
                     style={{ color: "var(--text-primary)" }}

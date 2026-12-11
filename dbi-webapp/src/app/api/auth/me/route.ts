@@ -9,7 +9,7 @@ import { getEffectivePermissionsForRole } from "@/lib/rbac-server";
 import type { RoleName } from "@/lib/rbac";
 
 export async function GET() {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ skipSsoFallback: true });
   if (user) {
     const permissions = await getEffectivePermissionsForRole(user.role as RoleName);
     return NextResponse.json(

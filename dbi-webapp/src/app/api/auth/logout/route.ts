@@ -27,13 +27,12 @@ export async function POST() {
     path: "/",
     maxAge: 0,
   });
-  // Đánh dấu đã đăng xuất cục bộ để không tự động SSO lại ngay lập tức trên trang /login
-  res.cookies.set(LOGOUT_FLAG_COOKIE, "1", {
+  res.cookies.set(LOGOUT_FLAG_COOKIE, "", {
     httpOnly: true,
     secure,
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge: 0,
   });
 
   return res;
