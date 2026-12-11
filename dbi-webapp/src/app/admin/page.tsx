@@ -285,44 +285,57 @@ export default function AdminPage() {
   const handlePreviewRandom = async () => {
     setMsg(null);
     setSubmittingAssign(true);
-    const res = await fetch("/api/admin/assignments", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildAssignmentPayload(true)),
-    });
-    const d = await res.json();
-    setSubmittingAssign(false);
-    if (!res.ok) {
-      setMsg({ type: "err", text: d.error || "Không thể xem trước phân công ngẫu nhiên." });
-      return;
+    try {
+      const res = await fetch("/api/admin/assignments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildAssignmentPayload(true)),
+      });
+      const d = await res.json().catch(() => ({}));
+      setSubmittingAssign(false);
+      if (!res.ok) {
+        setMsg({
+          type: "err",
+          text: d.error || `Không thể xem trước phân công ngẫu nhiên (HTTP ${res.status}).`,
+        });
+        return;
+      }
+      setRandomPreview(d);
+    } catch {
+      setSubmittingAssign(false);
+      setMsg({ type: "err", text: "Không thể kết nối tới máy chủ." });
     }
-    setRandomPreview(d);
   };
 
   const handleApplyAssign = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg(null);
     setSubmittingAssign(true);
-    const res = await fetch("/api/admin/assignments", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildAssignmentPayload(false)),
-    });
-    const d = await res.json();
-    setSubmittingAssign(false);
-    if (!res.ok) {
-      setMsg({ type: "err", text: d.error || "Lỗi phân công." });
-      return;
-    }
-    setRandomPreview(null);
-    setMsg({
-      type: "ok",
-      text: `Đã áp dụng phân công (${assignMode}) thành công cho ${d.updatedCount} tiêu chí.`,
-    });
-    await load();
-    if (assignMode === "CRITERIA") {
-      const refreshed = await fetchCriteriaList();
-      setCriteriaItems(refreshed);
+    try {
+      const res = await fetch("/api/admin/assignments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildAssignmentPayload(false)),
+      });
+      const d = await res.json().catch(() => ({}));
+      setSubmittingAssign(false);
+      if (!res.ok) {
+        setMsg({ type: "err", text: d.error || `Lỗi phân công (HTTP ${res.status}).` });
+        return;
+      }
+      setRandomPreview(null);
+      setMsg({
+        type: "ok",
+        text: `Đã áp dụng phân công (${assignMode}) thành công cho ${d.updatedCount} tiêu chí.`,
+      });
+      await load();
+      if (assignMode === "CRITERIA") {
+        const refreshed = await fetchCriteriaList();
+        setCriteriaItems(refreshed);
+      }
+    } catch {
+      setSubmittingAssign(false);
+      setMsg({ type: "err", text: "Không thể kết nối tới máy chủ khi lưu phân công." });
     }
   };
 

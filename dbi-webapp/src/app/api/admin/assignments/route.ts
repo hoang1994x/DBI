@@ -250,77 +250,184 @@ export async function POST(req: NextRequest) {
 
   let skippedSodCount = 0;
 
-  await prisma.$transaction(async (tx) => {
-    if (Object.keys(scalarUpdate).length > 0) {
-      await tx.criterionAssignment.updateMany({
-        where: { id: { in: assignmentIds } },
-        data: scalarUpdate,
-      });
-    }
-
-    if (assignmentPlan.size > 0) {
-      for (const a of targetAssessments) {
-        const specs = assignmentPlan.get(a.id);
-        if (!specs) continue;
-
-        // Lọc bỏ vi phạm SoD với crossChecker / approver hiện hữu của tiêu chí này
-        const effectiveCross = crossId ?? a.assignment.crossCheckerId;
-        const effectiveApp1 = app1Id ?? a.assignment.approverL1Id;
-        const effectiveApp2 = app2Id ?? a.assignment.approverL2Id;
-        const safeSpecs = specs.filter(
-          (s) =>
-            s.userId !== effectiveCross &&
-            s.userId !== effectiveApp1 &&
-            s.userId !== effectiveApp2
-        );
-        skippedSodCount += specs.length - safeSpecs.length;
-
-        const incomingIds = safeSpecs.map((s) => s.userId);
-
-        if (mergeMode === "REPLACE") {
-          await tx.selfAssessment.deleteMany({
-            where: {
-              assessmentId: a.id,
-              ...(incomingIds.length > 0 ? { assessorId: { notIn: incomingIds } } : {}),
-            },
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        if (Object.keys(scalarUpdate).length > 0) {
+          await tx.criterionAssignment.updateMany({
+            where: { id: { in: assignmentIds } },
+            data: scalarUpdate,
           });
         }
 
-        for (const spec of safeSpecs) {
-          await tx.selfAssessment.upsert({
-            where: {
-              assessmentId_assessorId: {
-                assessmentId: a.id,
-                assessorId: spec.userId,
-              },
-            },
-            update: { weight: spec.weight },
-            create: {
-              assessmentId: a.id,
-              assessorId: spec.userId,
-              weight: spec.weight,
-              status: "DRAFT",
-            },
-          });
+        if (assignmentPlan.size > 0) {
+          const assessmentIds = targetAssessments.map((a) => a.id);
+
+          if (mode !== "RANDOM" && normalizedAssessors !== null) {
+            // Bulk path cho PILLAR / CRITERIA để tránh timeout khi phân công nhiều tiêu chí
+            const incomingIds = normalizedAssessors.map((s) => s.userId);
+            if (mergeMode === "REPLACE") {
+              await tx.selfAssessment.deleteMany({
+                where: {
+                  assessmentId: { in: assessmentIds },
+                  ...(incomingIds.length > 0 ? { assessorId: { notIn: incomingIds } } : {}),
+                },
+              });
+            }
+
+            if (incomingIds.length > 0) {
+              const createRows: Array<{
+                assessmentId: number;
+                assessorId: number;
+                weight: number | null;
+                status: "DRAFT";
+              }> = [];
+
+              for (const a of targetAssessments) {
+                const effectiveCross = crossId ?? a.assignment.crossCheckerId;
+                const effectiveApp1 = app1Id ?? a.assignment.approverL1Id;
+                const effectiveApp2 = app2Id ?? a.assignment.approverL2Id;
+                for (const spec of normalizedAssessors) {
+                  if (
+                    spec.userId === effectiveCross ||
+                    spec.userId === effectiveApp1 ||
+                    spec.userId === effectiveApp2
+                  ) {
+                    skippedSodCount++;
+                    continue;
+                  }
+                  createRows.push({
+                    assessmentId: a.id,
+                    assessorId: spec.userId,
+                    weight: spec.weight,
+                    status: "DRAFT",
+                  });
+                }
+              }
+
+              if (createRows.length > 0) {
+                await tx.selfAssessment.createMany({
+                  data: createRows,
+                  skipDuplicates: true,
+                });
+                for (const spec of normalizedAssessors) {
+                  await tx.selfAssessment.updateMany({
+                    where: {
+                      assessmentId: { in: assessmentIds },
+                      assessorId: spec.userId,
+                    },
+                    data: { weight: spec.weight },
+                  });
+                }
+              }
+            }
+
+            const firstRows = await tx.selfAssessment.findMany({
+              where: { assessmentId: { in: assessmentIds } },
+              orderBy: { id: "asc" },
+              select: { assessmentId: true, assessorId: true },
+            });
+            const firstByAssessment = new Map<number, number>();
+            for (const r of firstRows) {
+              if (!firstByAssessment.has(r.assessmentId)) {
+                firstByAssessment.set(r.assessmentId, r.assessorId);
+              }
+            }
+            const nullAssignmentIds = targetAssessments
+              .filter((a) => !firstByAssessment.has(a.id))
+              .map((a) => a.assignmentId);
+            if (nullAssignmentIds.length > 0) {
+              await tx.criterionAssignment.updateMany({
+                where: { id: { in: nullAssignmentIds } },
+                data: { assessorId: null },
+              });
+            }
+            const byFirstAssessor = new Map<number, number[]>();
+            for (const a of targetAssessments) {
+              const firstUid = firstByAssessment.get(a.id);
+              if (firstUid) {
+                const list = byFirstAssessor.get(firstUid) || [];
+                list.push(a.assignmentId);
+                byFirstAssessor.set(firstUid, list);
+              }
+            }
+            for (const [uid, aIds] of byFirstAssessor.entries()) {
+              await tx.criterionAssignment.updateMany({
+                where: { id: { in: aIds } },
+                data: { assessorId: uid },
+              });
+            }
+          } else {
+            for (const a of targetAssessments) {
+              const specs = assignmentPlan.get(a.id);
+              if (!specs) continue;
+
+              const effectiveCross = crossId ?? a.assignment.crossCheckerId;
+              const effectiveApp1 = app1Id ?? a.assignment.approverL1Id;
+              const effectiveApp2 = app2Id ?? a.assignment.approverL2Id;
+              const safeSpecs = specs.filter(
+                (s) =>
+                  s.userId !== effectiveCross &&
+                  s.userId !== effectiveApp1 &&
+                  s.userId !== effectiveApp2
+              );
+              skippedSodCount += specs.length - safeSpecs.length;
+
+              const incomingIds = safeSpecs.map((s) => s.userId);
+
+              if (mergeMode === "REPLACE") {
+                await tx.selfAssessment.deleteMany({
+                  where: {
+                    assessmentId: a.id,
+                    ...(incomingIds.length > 0 ? { assessorId: { notIn: incomingIds } } : {}),
+                  },
+                });
+              }
+
+              for (const spec of safeSpecs) {
+                await tx.selfAssessment.upsert({
+                  where: {
+                    assessmentId_assessorId: {
+                      assessmentId: a.id,
+                      assessorId: spec.userId,
+                    },
+                  },
+                  update: { weight: spec.weight },
+                  create: {
+                    assessmentId: a.id,
+                    assessorId: spec.userId,
+                    weight: spec.weight,
+                    status: "DRAFT",
+                  },
+                });
+              }
+
+              const firstAfter = await tx.selfAssessment.findFirst({
+                where: { assessmentId: a.id },
+                orderBy: { id: "asc" },
+                select: { assessorId: true },
+              });
+              await tx.criterionAssignment.update({
+                where: { id: a.assignmentId },
+                data: { assessorId: firstAfter?.assessorId ?? null },
+              });
+            }
+          }
         }
+      },
+      { maxWait: 10000, timeout: 60000 }
+    );
 
-        // Đồng bộ CriterionAssignment.assessorId về người đầu tiên để tương thích ngược
-        const firstAfter = await tx.selfAssessment.findFirst({
-          where: { assessmentId: a.id },
-          orderBy: { id: "asc" },
-          select: { assessorId: true },
-        });
-        await tx.criterionAssignment.update({
-          where: { id: a.assignmentId },
-          data: { assessorId: firstAfter?.assessorId ?? null },
-        });
-      }
-    }
-  });
-
-  return NextResponse.json({
-    updatedCount: targetAssessments.length,
-    skippedSodCount,
-    mode,
-  });
+    return NextResponse.json({
+      updatedCount: targetAssessments.length,
+      skippedSodCount,
+      mode,
+    });
+  } catch (err) {
+    console.error("Assignment save error:", err);
+    return NextResponse.json(
+      { error: "Lỗi máy chủ khi lưu phân công. Vui lòng thử lại." },
+      { status: 500 }
+    );
+  }
 }
