@@ -745,18 +745,18 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
                       key={g.code}
                       type="button"
                       onClick={() => setActivePillarCode(g.code)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs transition-colors cursor-pointer ${
                         isActive
-                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                          : "bg-background text-muted-foreground border-border hover:bg-accent hover:text-foreground"
+                          ? "bg-blue-50 text-blue-700 border-blue-500 font-semibold shadow-xs"
+                          : "bg-background text-slate-600 border-border font-medium hover:bg-accent hover:text-foreground"
                       }`}
                     >
                       <span>{g.code} - {g.name}</span>
                       <span
-                        className={`text-[11px] px-1.5 py-0.2 rounded-full font-semibold ${
+                        className={`text-[11px] px-1.5 py-0.5 rounded-full font-bold ${
                           isActive
-                            ? "bg-primary-foreground/20 text-primary-foreground"
-                            : "bg-muted text-foreground"
+                            ? "bg-blue-600 text-white"
+                            : "bg-muted text-slate-700"
                         }`}
                       >
                         {g.scoredCount}/{g.items.length}
@@ -765,30 +765,6 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
                   );
                 })}
               </div>
-
-              {/* Bộ thang điểm chung 0-5 cho toàn trụ cột */}
-              <Card>
-                <CardContent className="p-3.5">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                    Thang điểm chuẩn áp dụng chung (0–5)
-                  </div>
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
-                    {STANDARD_LEVEL_RUBRIC.map((r) => (
-                      <div
-                        key={r.level}
-                        className="rounded-lg border border-border bg-muted/40 p-2 space-y-0.5"
-                      >
-                        <div className="font-bold text-blue-700">
-                          {r.level} — {r.name}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground leading-snug">
-                          {r.desc}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
 
               {/* Thanh lọc & Lưu hàng loạt theo trụ cột */}
               {activeGroup && (
@@ -847,9 +823,7 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
                           className="text-xs bg-blue-600 hover:bg-blue-700 text-white"
                         >
                           <Send className="w-3.5 h-3.5" />
-                          {batchSaving
-                            ? "Đang lưu..."
-                            : `Hoàn tất & Lưu trụ cột ${activeGroup.code}`}
+                          {batchSaving ? "Đang lưu..." : "Hoàn tất & Lưu"}
                         </Button>
                       </div>
                     </div>
@@ -911,11 +885,6 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
                                   <div className="font-medium text-foreground text-xs leading-snug">
                                     {item.criterion.name}
                                   </div>
-                                  {item.criterion.evidenceHint && (
-                                    <div className="text-[11px] text-muted-foreground/90 mt-0.5 leading-snug">
-                                      Gợi ý: {item.criterion.evidenceHint}
-                                    </div>
-                                  )}
                                 </td>
                                 <td className="py-2.5 px-3 align-top">
                                   <div className="flex items-center justify-center gap-1">
@@ -1027,6 +996,30 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
                   </CardContent>
                 </Card>
               )}
+
+              {/* Bộ thang điểm chung 0-5 cố định ở dưới khi cuộn */}
+              <Card className="sticky bottom-3 z-30 bg-card/95 backdrop-blur-xs shadow-lg border-blue-200">
+                <CardContent className="p-3">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                    Thang điểm chuẩn áp dụng chung (0–5)
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+                    {STANDARD_LEVEL_RUBRIC.map((r) => (
+                      <div
+                        key={r.level}
+                        className="rounded-lg border border-border bg-muted/40 p-2 space-y-0.5"
+                      >
+                        <div className="font-bold text-blue-700">
+                          {r.level} — {r.name}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground leading-snug">
+                          {r.desc}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
             </div>
           )
         ) : (

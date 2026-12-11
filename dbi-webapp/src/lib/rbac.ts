@@ -41,23 +41,23 @@ export const ROLE_LABELS: Record<RoleName, string> = {
 };
 
 export const PERMISSION_LABELS: Record<Permission, string> = {
-  "dashboard:view": "Xem Tổng quan DBI & Tiến độ",
-  "assessment:self": "Thực hiện Bước 1: Tự đánh giá",
-  "assessment:cross_check": "Thực hiện Bước 2: Kiểm tra chéo",
-  "assessment:review": "Thực hiện Bước 3: Rà soát & Thẩm định",
-  "assessment:approve": "Thực hiện Bước 4: Phê duyệt Chốt điểm",
-  "evidence:view": "Xem Kho bằng chứng",
-  "evidence:upload": "Tải lên tài liệu bằng chứng",
-  "capa:view": "Xem Lộ trình & CAPA",
-  "capa:manage": "Quản lý hành động CAPA",
-  "history:view_own": "Xem Lịch sử & Kết quả cá nhân",
-  "results:view_all": "Xem kết quả đánh giá của từng nhân sự",
-  "results:export": "Xuất báo cáo Excel theo nhân sự",
-  "config:view": "Xem Cấu hình Chỉ tiêu",
-  "config:manage": "Chỉnh sửa Trọng số, Trụ cột & Tiêu chí",
-  "config:version_manage": "Nhân bản phiên bản bộ tiêu chí",
-  "admin:users_manage": "Quản lý nhân sự, phân công & đợt đánh giá",
-  "admin:rbac_manage": "Quản lý Ma trận Phân quyền (RBAC)",
+  "dashboard:view": "[Tổng quan DBI] Xem trang Tổng quan DBI",
+  "assessment:self": "[Đánh giá] Truy cập & Chấm điểm Đánh giá",
+  "assessment:cross_check": "[Ẩn] Kiểm tra chéo",
+  "assessment:review": "[Ẩn] Rà soát & Thẩm định",
+  "assessment:approve": "[Ẩn] Phê duyệt Chốt điểm",
+  "evidence:view": "[Kho bằng chứng] Xem Kho bằng chứng",
+  "evidence:upload": "[Kho bằng chứng] Tải lên / Thêm tài liệu bằng chứng",
+  "capa:view": "[Khắc phục (CAPA) & Lộ trình] Xem Lộ trình & CAPA",
+  "capa:manage": "[Khắc phục (CAPA) & Lộ trình] Tạo & Quản lý hành động CAPA",
+  "history:view_own": "[Lịch sử & Kết quả của tôi] Xem Lịch sử & Kết quả cá nhân",
+  "results:view_all": "[Kết quả theo Nhân sự] Xem kết quả đánh giá theo nhân sự",
+  "results:export": "[Kết quả theo Nhân sự] Xuất báo cáo Excel theo nhân sự",
+  "config:view": "[Cấu hình Chỉ tiêu] Xem Cấu hình Chỉ tiêu",
+  "config:manage": "[Cấu hình Chỉ tiêu] Chỉnh sửa Trọng số, Trụ cột & Tiêu chí",
+  "config:version_manage": "[Cấu hình Chỉ tiêu] Nhân bản phiên bản bộ tiêu chí",
+  "admin:users_manage": "[Phân công Đánh giá] Phân công tiêu chí & Quản lý đợt",
+  "admin:rbac_manage": "[Phân quyền & Nhân sự] Quản lý Phân quyền & Nhân sự",
 };
 
 export const PERMISSION_GROUPS: ReadonlyArray<{
@@ -66,44 +66,33 @@ export const PERMISSION_GROUPS: ReadonlyArray<{
   permissions: readonly Permission[];
 }> = [
   {
-    group: "Tổng quan & Báo cáo",
-    description: "Quyền xem biểu đồ tổng hợp, tiến độ quy trình và kết quả từng nhân sự",
-    permissions: [
-      "dashboard:view",
-      "history:view_own",
-      "results:view_all",
-      "results:export",
-    ],
+    group: "Tổng quan & Theo dõi (Sidebar)",
+    description: "Quyền hiển thị và truy cập mục Tổng quan DBI trên thanh menu",
+    permissions: ["dashboard:view"],
   },
   {
-    group: "Quy trình Đánh giá 4 Bước",
-    description: "Quyền thao tác trên từng bước trong quy trình kiểm soát độc lập",
+    group: "Thực hiện Đánh giá (Sidebar)",
+    description: "Quyền hiển thị và thao tác từng mục trong nhóm Thực hiện Đánh giá trên sidebar",
     permissions: [
       "assessment:self",
-      "assessment:cross_check",
-      "assessment:review",
-      "assessment:approve",
-    ],
-  },
-  {
-    group: "Hồ sơ Bằng chứng & Khắc phục (CAPA)",
-    description: "Quyền xem, tải lên tài liệu kiểm chứng và quản trị kế hoạch hành động",
-    permissions: [
-      "evidence:view",
-      "evidence:upload",
       "capa:view",
       "capa:manage",
+      "evidence:view",
+      "evidence:upload",
+      "history:view_own",
     ],
   },
   {
-    group: "Quản trị Hệ thống & Cấu hình",
-    description: "Quyền cấu hình bộ tiêu chí, quản lý nhân sự, phân công và phân quyền RBAC",
+    group: "Quản trị Hệ thống (Sidebar)",
+    description: "Quyền hiển thị và thao tác từng mục trong nhóm Quản trị Hệ thống trên sidebar",
     permissions: [
+      "results:view_all",
+      "results:export",
+      "admin:rbac_manage",
       "config:view",
       "config:manage",
       "config:version_manage",
       "admin:users_manage",
-      "admin:rbac_manage",
     ],
   },
 ];
