@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import AppShell from "@/components/AppShell";
 import { invalidateTaskCounts } from "@/lib/session-cache";
+import { STANDARD_LEVEL_RUBRIC } from "@/lib/user-evaluation";
 import {
   Search,
   CheckCircle,
@@ -601,16 +602,12 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
 
             {/* Tham chiếu thang điểm */}
             <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-              {[
-                { lv: 0, desc: selected.criterion.level0Desc },
-                { lv: 1, desc: selected.criterion.level1Desc },
-                { lv: 2, desc: selected.criterion.level2Desc },
-                { lv: 3, desc: selected.criterion.level3Desc },
-                { lv: 4, desc: selected.criterion.level4Desc },
-                { lv: 5, desc: selected.criterion.level5Desc },
-              ].map((m) => (
-                <div key={m.lv} className="bg-white p-2 rounded border border-slate-200">
-                  <strong className="text-blue-700">Mức {m.lv}:</strong> {m.desc || "—"}
+              {STANDARD_LEVEL_RUBRIC.map((m) => (
+                <div key={m.level} className="bg-white p-2.5 rounded border border-slate-200">
+                  <strong className="text-blue-700">
+                    Mức {m.level} — {m.name}:
+                  </strong>{" "}
+                  {m.desc}
                 </div>
               ))}
             </div>

@@ -46,6 +46,15 @@ export function extractUserScoreFromLog(log: {
   }
 }
 
+export const STANDARD_LEVEL_RUBRIC = [
+  { level: 0, name: "Không có", desc: "Không tồn tại hoặc chưa có bằng chứng." },
+  { level: 1, name: "Khởi động", desc: "Có ý tưởng, nhu cầu hoặc kế hoạch sơ bộ." },
+  { level: 2, name: "Thử nghiệm", desc: "Đang triển khai thử nghiệm/cục bộ." },
+  { level: 3, name: "Triển khai", desc: "Đã triển khai chính thức tại một bộ phận/quy trình." },
+  { level: 4, name: "Đồng bộ", desc: "Đã triển khai đồng bộ nhiều bộ phận và có dữ liệu theo dõi." },
+  { level: 5, name: "Tối ưu", desc: "Được đo lường, chuẩn hóa và cải tiến liên tục." },
+] as const;
+
 export function getLevelDesc(
   criterion: {
     level0Desc: string | null;
@@ -58,6 +67,8 @@ export function getLevelDesc(
   score: number | null
 ): string | null {
   if (score === null) return null;
+  const standard = STANDARD_LEVEL_RUBRIC.find((r) => r.level === score);
+  if (standard) return `${standard.name}: ${standard.desc}`;
   const map: Record<number, string | null> = {
     0: criterion.level0Desc,
     1: criterion.level1Desc,
