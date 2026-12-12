@@ -150,12 +150,18 @@ export async function GET(req: NextRequest) {
         )
       : null;
 
+  const provisionalPillars = pillarStats.filter(
+    (p) => p.applicableCount > 0 && (p.avgFinal ?? p.avgSelf) !== null
+  );
+  const provisionalWeightSum = provisionalPillars.reduce((acc, p) => acc + p.weight, 0);
   const dbiProvisional =
-    activeWeightSum > 0
+    provisionalWeightSum > 0
       ? Number(
           (
-            activePillars.reduce((acc, p) => acc + (p.avgFinal ?? 0) * p.weight, 0) /
-            activeWeightSum
+            provisionalPillars.reduce(
+              (acc, p) => acc + ((p.avgFinal ?? p.avgSelf ?? 0) * p.weight),
+              0
+            ) / provisionalWeightSum
           ).toFixed(2)
         )
       : null;

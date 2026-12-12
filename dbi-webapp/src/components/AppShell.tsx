@@ -193,7 +193,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setUserMenuOpen(false);
     clearSessionCache();
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login?logout=1");
+    window.location.replace("/login?logout=1");
   };
 
   if (loading) {

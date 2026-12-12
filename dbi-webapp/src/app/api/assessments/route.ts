@@ -203,6 +203,11 @@ export async function GET(req: NextRequest) {
       return {
         ...a,
         selfAssessments: undefined,
+        selfScore: myEntry ? myEntry.score : a.selfScore,
+        selfScoreWeighted: myEntry ? myEntry.score : a.selfScoreWeighted,
+        naReason: myEntry ? myEntry.naReason : a.naReason,
+        evidences: myEntry ? [] : a.evidences,
+        logs: [],
         mySelfEntry: myEntry
           ? {
               id: myEntry.id,
@@ -231,5 +236,8 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  return NextResponse.json({ cycle, assessments: formatted, pillars });
+  return NextResponse.json(
+    { cycle, assessments: formatted, pillars },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

@@ -148,6 +148,21 @@ const STAGE_META: Record<
   },
 };
 
+function getStoredIsNa(item: AssessmentItem): boolean {
+  if (item.mySelfEntry) return item.mySelfEntry.status === "PROPOSED_NA";
+  return item.status === "NA_PENDING" || item.status === "NA_APPROVED";
+}
+
+function getStoredScore(item: AssessmentItem): number | null {
+  if (item.mySelfEntry) return item.mySelfEntry.score ?? null;
+  return item.selfScore ?? null;
+}
+
+function getStoredEvidences(item: AssessmentItem): EvidenceItem[] {
+  if (item.mySelfEntry) return item.mySelfEntry.evidences || [];
+  return item.evidences.map((x) => x.evidence);
+}
+
 export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
   const meta = STAGE_META[stage];
   const [items, setItems] = useState<AssessmentItem[]>([]);
@@ -424,16 +439,12 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
       const cur = map.get(code) || { code, name, items: [], scoredCount: 0 };
       cur.items.push(item);
       const effIsNa =
-        inlineNa[item.id] !== undefined
-          ? inlineNa[item.id]
-          : item.mySelfEntry?.status === "PROPOSED_NA" ||
-            item.status === "NA_PENDING" ||
-            item.status === "NA_APPROVED";
+        inlineNa[item.id] !== undefined ? inlineNa[item.id] : getStoredIsNa(item);
       const effScore = effIsNa
         ? null
         : inlineScores[item.id] !== undefined
         ? inlineScores[item.id]
-        : item.mySelfEntry?.score ?? item.selfScore ?? null;
+        : getStoredScore(item);
       if (effScore !== null || effIsNa) {
         cur.scoredCount++;
       }
@@ -463,16 +474,12 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
         if (!hay.includes(q)) return false;
       }
       const effIsNa =
-        inlineNa[item.id] !== undefined
-          ? inlineNa[item.id]
-          : item.mySelfEntry?.status === "PROPOSED_NA" ||
-            item.status === "NA_PENDING" ||
-            item.status === "NA_APPROVED";
+        inlineNa[item.id] !== undefined ? inlineNa[item.id] : getStoredIsNa(item);
       const effScore = effIsNa
         ? null
         : inlineScores[item.id] !== undefined
         ? inlineScores[item.id]
-        : item.mySelfEntry?.score ?? item.selfScore ?? null;
+        : getStoredScore(item);
       const isScored = effScore !== null || effIsNa;
       if (scoreFilter === "UNSCORED" && isScored) return false;
       if (scoreFilter === "SCORED" && !isScored) return false;
@@ -519,24 +526,16 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
     }
 
     if (uploadedIds.length > 0) {
-      const existingIds = (
-        item.mySelfEntry?.evidences?.length
-          ? item.mySelfEntry.evidences
-          : item.evidences.map((x) => x.evidence)
-      ).map((e) => e.id);
+      const existingIds = getStoredEvidences(item).map((e) => e.id);
       const mergedIds = Array.from(new Set([...existingIds, ...uploadedIds]));
 
       const effIsNa =
-        inlineNa[item.id] !== undefined
-          ? inlineNa[item.id]
-          : item.mySelfEntry?.status === "PROPOSED_NA" ||
-            item.status === "NA_PENDING" ||
-            item.status === "NA_APPROVED";
+        inlineNa[item.id] !== undefined ? inlineNa[item.id] : getStoredIsNa(item);
       const effScore = effIsNa
         ? null
         : inlineScores[item.id] !== undefined
         ? inlineScores[item.id]
-        : item.mySelfEntry?.score ?? item.selfScore ?? null;
+        : getStoredScore(item);
       const effComment =
         inlineComments[item.id] !== undefined
           ? inlineComments[item.id]
@@ -581,16 +580,12 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
         ? dirtyItemsInPillar
         : activeGroup.items.filter((item) => {
             const effIsNa =
-              inlineNa[item.id] !== undefined
-                ? inlineNa[item.id]
-                : item.mySelfEntry?.status === "PROPOSED_NA" ||
-                  item.status === "NA_PENDING" ||
-                  item.status === "NA_APPROVED";
+              inlineNa[item.id] !== undefined ? inlineNa[item.id] : getStoredIsNa(item);
             const effScore = effIsNa
               ? null
               : inlineScores[item.id] !== undefined
               ? inlineScores[item.id]
-              : item.mySelfEntry?.score ?? item.selfScore ?? null;
+              : getStoredScore(item);
             return effScore !== null || effIsNa;
           });
 
@@ -608,16 +603,12 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
     try {
       const payloadItems = targetList.map((item) => {
         const effIsNa =
-          inlineNa[item.id] !== undefined
-            ? inlineNa[item.id]
-            : item.mySelfEntry?.status === "PROPOSED_NA" ||
-              item.status === "NA_PENDING" ||
-              item.status === "NA_APPROVED";
+          inlineNa[item.id] !== undefined ? inlineNa[item.id] : getStoredIsNa(item);
         const effScore = effIsNa
           ? null
           : inlineScores[item.id] !== undefined
           ? inlineScores[item.id]
-          : item.mySelfEntry?.score ?? item.selfScore ?? null;
+          : getStoredScore(item);
         return {
           assessmentId: item.id,
           score: effScore,
@@ -845,14 +836,12 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
                             const effIsNa =
                               inlineNa[item.id] !== undefined
                                 ? inlineNa[item.id]
-                                : item.mySelfEntry?.status === "PROPOSED_NA" ||
-                                  item.status === "NA_PENDING" ||
-                                  item.status === "NA_APPROVED";
+                                : getStoredIsNa(item);
                             const effScore = effIsNa
                               ? null
                               : inlineScores[item.id] !== undefined
                               ? inlineScores[item.id]
-                              : item.mySelfEntry?.score ?? item.selfScore ?? null;
+                              : getStoredScore(item);
                             const effComment =
                               inlineComments[item.id] !== undefined
                                 ? inlineComments[item.id]
@@ -861,9 +850,7 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
                               inlineScores[item.id] !== undefined ||
                               inlineNa[item.id] !== undefined ||
                               inlineComments[item.id] !== undefined;
-                            const rowEvidences = item.mySelfEntry?.evidences?.length
-                              ? item.mySelfEntry.evidences
-                              : item.evidences.map((x) => x.evidence);
+                            const rowEvidences = getStoredEvidences(item);
 
                             return (
                               <tr

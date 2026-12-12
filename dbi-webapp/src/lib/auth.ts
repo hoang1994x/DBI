@@ -119,7 +119,9 @@ export async function getSharedHrmTokensFromCookies(): Promise<{
     }
   }
 
-  return { accessToken, refreshToken, loggedOutLocally: false };
+  const loggedOutLocally = cookieStore.get(LOGOUT_FLAG_COOKIE)?.value === "1";
+
+  return { accessToken, refreshToken, loggedOutLocally };
 }
 
 export async function trySharedCookieSso(options?: {

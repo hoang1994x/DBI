@@ -37,10 +37,13 @@ export async function GET() {
     },
   });
 
-  return NextResponse.json({
-    selfCount,
-    crossCheckCount: 0,
-    reviewCount: 0,
-    approveCount: 0,
-  });
+  return NextResponse.json(
+    {
+      selfCount,
+      crossCheckCount: 0,
+      reviewCount: 0,
+      approveCount: 0,
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

@@ -27,12 +27,13 @@ export async function POST() {
     path: "/",
     maxAge: 0,
   });
-  res.cookies.set(LOGOUT_FLAG_COOKIE, "", {
+  // Đánh dấu đã đăng xuất khỏi DBI để không tự động SSO lại bằng cookie .dkpharma.io.vn của người cũ
+  res.cookies.set(LOGOUT_FLAG_COOKIE, "1", {
     httpOnly: true,
     secure,
     sameSite: "lax",
     path: "/",
-    maxAge: 0,
+    maxAge: 60 * 60 * 24,
   });
 
   return res;
