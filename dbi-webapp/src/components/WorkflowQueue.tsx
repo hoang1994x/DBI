@@ -24,6 +24,8 @@ import {
   Users,
   AlertTriangle,
   Save,
+  CheckCircle2,
+  Clock,
 } from "lucide-react";
 
 export type WorkflowStage = "SELF" | "CROSS_CHECK" | "REVIEW" | "APPROVE";
@@ -163,6 +165,20 @@ function getStoredEvidences(item: AssessmentItem): EvidenceItem[] {
   return item.evidences.map((x) => x.evidence);
 }
 
+type ItemEvalState = "UNSCORED" | "DRAFT" | "SUBMITTED";
+
+function isStoredSubmitted(item: AssessmentItem): boolean {
+  if (item.mySelfEntry) {
+    return item.mySelfEntry.status === "SUBMITTED" || item.mySelfEntry.status === "PROPOSED_NA";
+  }
+  return (
+    item.status === "SUBMITTED" ||
+    item.status === "LOCKED" ||
+    item.status === "NA_PENDING" ||
+    item.status === "NA_APPROVED"
+  );
+}
+
 export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
   const meta = STAGE_META[stage];
   const [items, setItems] = useState<AssessmentItem[]>([]);
@@ -191,7 +207,7 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
 
   // Chế độ đánh giá nhanh theo Trụ cột (cho stage === "SELF")
   const [activePillarCode, setActivePillarCode] = useState<string>("");
-  const [scoreFilter, setScoreFilter] = useState<"ALL" | "UNSCORED" | "SCORED">("ALL");
+  const [scoreFilter, setScoreFilter] = useState<"ALL" | "UNSCORED" | "DRAFT" | "SUBMITTED">("ALL");
   const [inlineScores, setInlineScores] = useState<Record<number, number | null>>({});
   const [inlineNa, setInlineNa] = useState<Record<number, boolean>>({});
   const [inlineComments, setInlineComments] = useState<Record<number, string>>({});
@@ -431,13 +447,30 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
   const pillarGroups = useMemo(() => {
     const map = new Map<
       string,
-      { code: string; name: string; items: AssessmentItem[]; scoredCount: number }
+      {
+        code: string;
+        name: string;
+        items: AssessmentItem[];
+        submittedCount: number;
+        draftCount: number;
+        unscoredCount: number;
+      }
     >();
     for (const item of items) {
       const code = item.criterion.pillar.code;
       const name = item.criterion.pillar.name;
-      const cur = map.get(code) || { code, name, items: [], scoredCount: 0 };
+      const cur = map.get(code) || {
+        code,
+        name,
+        items: [],
+        submittedCount: 0,
+        draftCount: 0,
+        unscoredCount: 0,
+      };
       cur.items.push(item);
+
+      const hasInlineEdit =
+        inlineScores[item.id] !== undefined || inlineNa[item.id] !== undefined;
       const effIsNa =
         inlineNa[item.id] !== undefined ? inlineNa[item.id] : getStoredIsNa(item);
       const effScore = effIsNa
@@ -445,8 +478,14 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
         : inlineScores[item.id] !== undefined
         ? inlineScores[item.id]
         : getStoredScore(item);
-      if (effScore !== null || effIsNa) {
-        cur.scoredCount++;
+      const hasAnyValue = effScore !== null || effIsNa;
+
+      if (!hasInlineEdit && isStoredSubmitted(item) && hasAnyValue) {
+        cur.submittedCount++;
+      } else if (hasAnyValue) {
+        cur.draftCount++;
+      } else {
+        cur.unscoredCount++;
       }
       map.set(code, cur);
     }
@@ -465,6 +504,25 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
     [pillarGroups, effectivePillarCode]
   );
 
+  const getItemState = useCallback(
+    (item: AssessmentItem): ItemEvalState => {
+      const hasInlineEdit =
+        inlineScores[item.id] !== undefined || inlineNa[item.id] !== undefined;
+      const effIsNa =
+        inlineNa[item.id] !== undefined ? inlineNa[item.id] : getStoredIsNa(item);
+      const effScore = effIsNa
+        ? null
+        : inlineScores[item.id] !== undefined
+        ? inlineScores[item.id]
+        : getStoredScore(item);
+      const hasAnyValue = effScore !== null || effIsNa;
+      if (!hasInlineEdit && isStoredSubmitted(item) && hasAnyValue) return "SUBMITTED";
+      if (hasAnyValue) return "DRAFT";
+      return "UNSCORED";
+    },
+    [inlineScores, inlineNa]
+  );
+
   const filteredPillarItems = useMemo(() => {
     if (!activeGroup) return [];
     const q = search.trim().toLowerCase();
@@ -473,19 +531,11 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
         const hay = `${item.criterion.code} ${item.criterion.groupName} ${item.criterion.name}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
-      const effIsNa =
-        inlineNa[item.id] !== undefined ? inlineNa[item.id] : getStoredIsNa(item);
-      const effScore = effIsNa
-        ? null
-        : inlineScores[item.id] !== undefined
-        ? inlineScores[item.id]
-        : getStoredScore(item);
-      const isScored = effScore !== null || effIsNa;
-      if (scoreFilter === "UNSCORED" && isScored) return false;
-      if (scoreFilter === "SCORED" && !isScored) return false;
+      const st = getItemState(item);
+      if (scoreFilter !== "ALL" && st !== scoreFilter) return false;
       return true;
     });
-  }, [activeGroup, search, scoreFilter, inlineScores, inlineNa]);
+  }, [activeGroup, search, scoreFilter, getItemState]);
 
   const dirtyItemsInPillar = useMemo(() => {
     if (!activeGroup) return [];
@@ -727,34 +777,59 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
             </Card>
           ) : (
             <div className="space-y-4">
-              {/* Thanh chọn Trụ cột dạng pill ngang */}
-              <div className="bg-card border border-border rounded-xl px-4 py-3 flex flex-wrap items-center gap-2">
-                {pillarGroups.map((g) => {
-                  const isActive = g.code === effectivePillarCode;
-                  return (
-                    <button
-                      key={g.code}
-                      type="button"
-                      onClick={() => setActivePillarCode(g.code)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                        isActive
-                          ? "bg-blue-50 text-blue-700 border-blue-500 font-semibold shadow-xs"
-                          : "bg-background text-slate-600 border-border font-medium hover:bg-accent hover:text-foreground"
-                      }`}
-                    >
-                      <span>{g.code} - {g.name}</span>
-                      <span
-                        className={`text-[11px] px-1.5 py-0.5 rounded-full font-bold ${
-                          isActive
-                            ? "bg-blue-600 text-white"
-                            : "bg-muted text-slate-700"
+              {/* Thanh chọn Trụ cột dạng pill ngang phân biệt rõ trạng thái */}
+              <div className="bg-card border border-border rounded-xl px-4 py-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {pillarGroups.map((g) => {
+                    const isActive = g.code === effectivePillarCode;
+                    const total = g.items.length;
+                    const isDone = total > 0 && g.submittedCount === total;
+                    const isDraftOrPartial = !isDone && (g.draftCount > 0 || g.submittedCount > 0);
+
+                    const pillTheme = isDone
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100/70"
+                      : isDraftOrPartial
+                      ? "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100/70"
+                      : "bg-background text-slate-600 border-border hover:bg-accent hover:text-foreground";
+
+                    const badgeTheme = isDone
+                      ? "bg-emerald-600 text-white"
+                      : isDraftOrPartial
+                      ? "bg-amber-500 text-white"
+                      : "bg-muted text-slate-600";
+
+                    const badgeText = `${g.submittedCount + g.draftCount}/${total}`;
+
+                    return (
+                      <button
+                        key={g.code}
+                        type="button"
+                        onClick={() => setActivePillarCode(g.code)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs transition-all cursor-pointer ${pillTheme} ${
+                          isActive ? "ring-2 ring-blue-500 border-blue-600 font-semibold shadow-xs" : "font-medium"
                         }`}
                       >
-                        {g.scoredCount}/{g.items.length}
-                      </span>
-                    </button>
-                  );
-                })}
+                        {isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                        {isDraftOrPartial && <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
+                        <span>{g.code} - {g.name}</span>
+                        <span className={`text-[10.5px] px-2 py-0.5 rounded-full font-bold ${badgeTheme}`}>
+                          {badgeText}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center gap-4 text-[11px] text-muted-foreground pt-1 border-t border-border/60">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Đã hoàn tất 100%
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" /> Đang đánh giá / Lưu nháp (chưa Hoàn tất &amp; Lưu)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block" /> Chưa đánh giá
+                  </span>
+                </div>
               </div>
 
               {/* Thanh lọc & Lưu hàng loạt theo trụ cột */}
@@ -772,12 +847,13 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
                             className="pl-8 h-8 text-xs"
                           />
                         </div>
-                        <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5 text-xs">
+                        <div className="inline-flex flex-wrap rounded-lg border border-border bg-muted/50 p-0.5 text-xs">
                           {(
                             [
                               { k: "ALL", label: `Tất cả (${activeGroup.items.length})` },
-                              { k: "UNSCORED", label: "Chưa chấm" },
-                              { k: "SCORED", label: "Đã chấm" },
+                              { k: "UNSCORED", label: `Chưa chấm (${activeGroup.unscoredCount})` },
+                              { k: "DRAFT", label: `Lưu nháp (${activeGroup.draftCount})` },
+                              { k: "SUBMITTED", label: `Đã hoàn tất (${activeGroup.submittedCount})` },
                             ] as const
                           ).map((f) => (
                             <button
@@ -851,19 +927,34 @@ export default function WorkflowQueue({ stage }: { stage: WorkflowStage }) {
                               inlineNa[item.id] !== undefined ||
                               inlineComments[item.id] !== undefined;
                             const rowEvidences = getStoredEvidences(item);
+                            const rowState = getItemState(item);
 
                             return (
                               <tr
                                 key={item.id}
-                                className={`hover:bg-muted/30 ${isDirty ? "bg-blue-50/40" : ""}`}
+                                className={`hover:bg-muted/30 ${
+                                  isDirty
+                                    ? "bg-blue-50/40"
+                                    : rowState === "DRAFT"
+                                    ? "bg-amber-50/30"
+                                    : ""
+                                }`}
                               >
-                                <td className="py-2.5 px-3 align-top font-bold text-blue-700 text-xs whitespace-nowrap">
+                                <td className="py-2.5 px-3 align-top font-bold text-blue-700 text-xs whitespace-nowrap space-y-1">
                                   <div>{item.criterion.code}</div>
-                                  {isDirty && (
-                                    <span className="text-[10px] font-semibold text-amber-600">
+                                  {isDirty ? (
+                                    <span className="inline-block px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-semibold">
                                       Chưa lưu
                                     </span>
-                                  )}
+                                  ) : rowState === "SUBMITTED" ? (
+                                    <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold">
+                                      Đã xong
+                                    </span>
+                                  ) : rowState === "DRAFT" ? (
+                                    <span className="inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
+                                      Lưu nháp
+                                    </span>
+                                  ) : null}
                                 </td>
                                 <td className="py-2.5 px-3 align-top">
                                   <div className="text-[11px] text-muted-foreground">
