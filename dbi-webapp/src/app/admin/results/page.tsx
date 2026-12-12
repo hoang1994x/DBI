@@ -40,10 +40,13 @@ interface UserSummaryRow {
   department: { id: number; code: string; name: string } | null;
   assignedCount: number;
   evaluatedCount: number;
+  draftScoredCount?: number;
   completionRate: number;
+  progressStatus?: "UNASSIGNED" | "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
   avgUserScore: number | null;
   scoredCount: number;
   pillarCodes: string[];
+  assignedPillarCodes?: string[];
   uploadedEvidenceCount: number;
   actionsCount: number;
   lastEvaluatedAt: string | null;
@@ -140,8 +143,11 @@ export default function AdminUserResultsPage() {
   const [selectedCycleId, setSelectedCycleId] = useState("");
   const [resolvedCycleId, setResolvedCycleId] = useState("");
   const [departments, setDepartments] = useState<DeptOption[]>([]);
+  const [pillars, setPillars] = useState<Array<{ id: number; code: string; name: string }>>([]);
   const [deptFilter, setDeptFilter] = useState("ALL");
   const [roleFilter, setRoleFilter] = useState("ALL");
+  const [pillarFilter, setPillarFilter] = useState("ALL");
+  const [progressFilter, setProgressFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<UserSummaryRow[]>([]);
   const [loadingList, setLoadingList] = useState(true);
@@ -161,6 +167,8 @@ export default function AdminUserResultsPage() {
     if (selectedCycleId) params.set("cycleId", selectedCycleId);
     if (deptFilter !== "ALL") params.set("departmentId", deptFilter);
     if (roleFilter !== "ALL") params.set("role", roleFilter);
+    if (pillarFilter !== "ALL") params.set("pillar", pillarFilter);
+    if (progressFilter !== "ALL") params.set("progress", progressFilter);
     if (search.trim()) params.set("q", search.trim());
 
     const res = await fetch(`/api/admin/results?${params.toString()}`);
@@ -170,7 +178,7 @@ export default function AdminUserResultsPage() {
     }
     const data = await res.json();
     return { data };
-  }, [selectedCycleId, deptFilter, roleFilter, search]);
+  }, [selectedCycleId, deptFilter, roleFilter, pillarFilter, progressFilter, search]);
 
   useEffect(() => {
     let active = true;
@@ -182,6 +190,7 @@ export default function AdminUserResultsPage() {
         setErrorMsg(null);
         setCycles(res.data.cycles || []);
         setDepartments(res.data.departments || []);
+        setPillars(res.data.pillars || []);
         setRows(res.data.users || []);
         if (res.data.activeCycle) {
           setResolvedCycleId(String(res.data.activeCycle.id));
@@ -283,7 +292,7 @@ export default function AdminUserResultsPage() {
         {/* TẦNG 1: DANH SÁCH NHÂN SỰ */}
         {!selectedUserId ? (
           <>
-            <div className="bg-white p-4 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3">
               <select
                 value={effectiveCycleId}
                 onChange={(e) => setSelectedCycleId(e.target.value)}
@@ -294,6 +303,31 @@ export default function AdminUserResultsPage() {
                     Đợt: {c.code} ({c.status})
                   </option>
                 ))}
+              </select>
+
+              <select
+                value={pillarFilter}
+                onChange={(e) => setPillarFilter(e.target.value)}
+                className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+              >
+                <option value="ALL">Tất cả trụ cột ({pillars.length})</option>
+                {pillars.map((p) => (
+                  <option key={p.id} value={p.code}>
+                    {p.code} - {p.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={progressFilter}
+                onChange={(e) => setProgressFilter(e.target.value)}
+                className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-medium"
+              >
+                <option value="ALL">Mọi trạng thái tiến độ</option>
+                <option value="PENDING">Còn thiếu (Chưa đánh giá + Đang dở)</option>
+                <option value="NOT_STARTED">Chưa đánh giá (0%)</option>
+                <option value="IN_PROGRESS">Đang làm dở</option>
+                <option value="COMPLETED">Đã hoàn tất (100%)</option>
               </select>
 
               <select
@@ -333,6 +367,23 @@ export default function AdminUserResultsPage() {
                 />
               </div>
             </div>
+
+            {!loadingList && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                  Tổng khớp lọc: {rows.length} nhân sự
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+                  Chưa đánh giá: {rows.filter((r) => r.progressStatus === "NOT_STARTED").length}
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+                  Đang làm dở: {rows.filter((r) => r.progressStatus === "IN_PROGRESS").length}
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                  Đã hoàn tất: {rows.filter((r) => r.progressStatus === "COMPLETED").length}
+                </span>
+              </div>
+            )}
 
             <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
               {loadingList ? (

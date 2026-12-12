@@ -13,6 +13,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { loadSessionCached } from "@/lib/session-cache";
 import {
   Radar,
@@ -24,7 +30,18 @@ import {
   Legend,
   Tooltip,
 } from "recharts";
-import { Award, CheckCircle2, Clock, AlertTriangle, Download } from "lucide-react";
+import { Award, CheckCircle2, Clock, AlertTriangle, Download, Users } from "lucide-react";
+
+interface PendingPillarUser {
+  id: number;
+  username: string;
+  fullName: string;
+  departmentName: string | null;
+  assignedCriteria: number;
+  completedCriteria: number;
+  draftScoredCriteria: number;
+  state: "NOT_STARTED" | "IN_PROGRESS";
+}
 
 interface PillarStat {
   id: number;
@@ -39,6 +56,12 @@ interface PillarStat {
   avgFinal: number | null;
   avgTarget2027: number | null;
   avgTarget2030: number | null;
+  assignedUsersCount?: number;
+  completedUsersCount?: number;
+  inProgressUsersCount?: number;
+  notStartedUsersCount?: number;
+  pendingUsersCount?: number;
+  pendingUsers?: PendingPillarUser[];
 }
 
 interface DashboardData {
@@ -86,6 +109,7 @@ interface DashboardData {
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [selectedPendingPillar, setSelectedPendingPillar] = useState<PillarStat | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -383,6 +407,87 @@ export default function DashboardPage() {
             </div>
           )}
 
+          {/* Thống kê Nhân sự được giao nhưng chưa đánh giá theo Trụ cột */}
+          <Card>
+            <CardHeader className="pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Users className="w-4 h-4 text-blue-600" />
+                  Thống kê Nhân sự Đánh giá theo Trụ cột
+                </CardTitle>
+                <span className="text-xs text-muted-foreground">
+                  Tổng lượt chưa hoàn tất:{" "}
+                  <strong className="text-rose-600">
+                    {data.pillars.reduce((acc, p) => acc + (p.pendingUsersCount ?? 0), 0)}
+                  </strong>
+                </span>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Trụ cột</TableHead>
+                    <TableHead className="text-center">Được giao</TableHead>
+                    <TableHead className="text-center">Đã hoàn tất</TableHead>
+                    <TableHead className="text-center">Đang làm dở</TableHead>
+                    <TableHead className="text-center">Chưa đánh giá</TableHead>
+                    <TableHead className="text-right">Danh sách còn thiếu</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.pillars.map((p) => {
+                    const pendingCount = p.pendingUsersCount ?? 0;
+                    const assignedCount = p.assignedUsersCount ?? 0;
+                    return (
+                      <TableRow key={`staff-${p.id}`}>
+                        <TableCell className="py-2.5 font-medium">
+                          <span className="inline-block w-11 text-xs font-bold text-blue-700">
+                            {p.code}
+                          </span>
+                          {p.name}
+                        </TableCell>
+                        <TableCell className="py-2.5 text-center font-semibold">
+                          {assignedCount}
+                        </TableCell>
+                        <TableCell className="py-2.5 text-center">
+                          <Badge variant="success">{p.completedUsersCount ?? 0}</Badge>
+                        </TableCell>
+                        <TableCell className="py-2.5 text-center">
+                          <Badge variant={(p.inProgressUsersCount ?? 0) > 0 ? "warning" : "secondary"}>
+                            {p.inProgressUsersCount ?? 0}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="py-2.5 text-center">
+                          <Badge
+                            variant={(p.notStartedUsersCount ?? 0) > 0 ? "destructive" : "secondary"}
+                          >
+                            {p.notStartedUsersCount ?? 0}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="py-2.5 text-right">
+                          {assignedCount === 0 ? (
+                            <span className="text-xs text-muted-foreground italic">Chưa phân công</span>
+                          ) : pendingCount === 0 ? (
+                            <Badge variant="success">Đã xong 100%</Badge>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              onClick={() => setSelectedPendingPillar(p)}
+                            >
+                              Xem {pendingCount} người chưa xong
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+
           {/* Top Gap Priority */}
           {data.topGaps && data.topGaps.length > 0 && (
             <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
@@ -431,6 +536,78 @@ export default function DashboardPage() {
           )}
         </div>
       )}
+
+      <Dialog
+        open={Boolean(selectedPendingPillar)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedPendingPillar(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base">
+              Nhân sự chưa hoàn tất — {selectedPendingPillar?.code} ({selectedPendingPillar?.name})
+            </DialogTitle>
+          </DialogHeader>
+          {selectedPendingPillar && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-2 text-xs">
+                <Badge variant="destructive">
+                  Chưa đánh giá: {selectedPendingPillar.notStartedUsersCount ?? 0}
+                </Badge>
+                <Badge variant="warning">
+                  Đang làm dở: {selectedPendingPillar.inProgressUsersCount ?? 0}
+                </Badge>
+                <Badge variant="success">
+                  Đã hoàn tất: {selectedPendingPillar.completedUsersCount ?? 0}
+                </Badge>
+              </div>
+              <div className="border border-border rounded-lg overflow-hidden max-h-[55vh] overflow-y-auto">
+                <Table className="text-xs">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Mã NV</TableHead>
+                      <TableHead>Họ và tên</TableHead>
+                      <TableHead>Phòng ban</TableHead>
+                      <TableHead className="text-center">Tiến độ</TableHead>
+                      <TableHead className="text-right">Trạng thái</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(selectedPendingPillar.pendingUsers || []).map((u) => (
+                      <TableRow key={u.id}>
+                        <TableCell className="py-2 font-semibold text-blue-700">
+                          {u.username}
+                        </TableCell>
+                        <TableCell className="py-2 font-medium">{u.fullName}</TableCell>
+                        <TableCell className="py-2 text-muted-foreground">
+                          {u.departmentName || "—"}
+                        </TableCell>
+                        <TableCell className="py-2 text-center font-semibold">
+                          {u.completedCriteria}/{u.assignedCriteria}
+                          {u.draftScoredCriteria > 0 && (
+                            <span className="text-muted-foreground font-normal">
+                              {" "}
+                              (+{u.draftScoredCriteria} nháp)
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="py-2 text-right">
+                          <Badge
+                            variant={u.state === "NOT_STARTED" ? "destructive" : "warning"}
+                          >
+                            {u.state === "NOT_STARTED" ? "Chưa đánh giá" : "Đang làm dở"}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }

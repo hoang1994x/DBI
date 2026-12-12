@@ -78,6 +78,21 @@ export async function GET(req: NextRequest) {
           },
         },
       },
+      selfAssessments: {
+        select: {
+          assessorId: true,
+          status: true,
+          score: true,
+          assessor: {
+            select: {
+              id: true,
+              username: true,
+              fullName: true,
+              department: { select: { name: true } },
+            },
+          },
+        },
+      },
     },
   });
 
@@ -121,6 +136,72 @@ export async function GET(req: NextRequest) {
         ? target2030Items.reduce((acc, cur) => acc + (cur.target2030 ?? 0), 0) / target2030Items.length
         : null;
 
+    // Thống kê nhân sự được giao theo từng Trụ cột
+    const userMap = new Map<
+      number,
+      {
+        id: number;
+        username: string;
+        fullName: string;
+        departmentName: string | null;
+        assignedCriteria: number;
+        completedCriteria: number;
+        draftScoredCriteria: number;
+      }
+    >();
+
+    for (const a of items) {
+      for (const s of a.selfAssessments) {
+        const cur = userMap.get(s.assessorId) || {
+          id: s.assessor.id,
+          username: s.assessor.username,
+          fullName: s.assessor.fullName,
+          departmentName: s.assessor.department?.name || null,
+          assignedCriteria: 0,
+          completedCriteria: 0,
+          draftScoredCriteria: 0,
+        };
+        cur.assignedCriteria++;
+        if (s.status === "SUBMITTED" || s.status === "PROPOSED_NA") {
+          cur.completedCriteria++;
+        } else if (s.score !== null) {
+          cur.draftScoredCriteria++;
+        }
+        userMap.set(s.assessorId, cur);
+      }
+    }
+
+    let completedUsersCount = 0;
+    let inProgressUsersCount = 0;
+    let notStartedUsersCount = 0;
+    const pendingUsers: Array<{
+      id: number;
+      username: string;
+      fullName: string;
+      departmentName: string | null;
+      assignedCriteria: number;
+      completedCriteria: number;
+      draftScoredCriteria: number;
+      state: "NOT_STARTED" | "IN_PROGRESS";
+    }> = [];
+
+    for (const u of userMap.values()) {
+      if (u.completedCriteria >= u.assignedCriteria) {
+        completedUsersCount++;
+      } else if (u.completedCriteria > 0 || u.draftScoredCriteria > 0) {
+        inProgressUsersCount++;
+        pendingUsers.push({ ...u, state: "IN_PROGRESS" });
+      } else {
+        notStartedUsersCount++;
+        pendingUsers.push({ ...u, state: "NOT_STARTED" });
+      }
+    }
+
+    pendingUsers.sort((a, b) => {
+      if (a.state !== b.state) return a.state === "NOT_STARTED" ? -1 : 1;
+      return a.fullName.localeCompare(b.fullName, "vi");
+    });
+
     return {
       id: p.id,
       code: p.code,
@@ -134,6 +215,12 @@ export async function GET(req: NextRequest) {
       avgFinal: avgFinal !== null ? Number(avgFinal.toFixed(2)) : null,
       avgTarget2027: avgTarget2027 !== null ? Number(avgTarget2027.toFixed(2)) : null,
       avgTarget2030: avgTarget2030 !== null ? Number(avgTarget2030.toFixed(2)) : null,
+      assignedUsersCount: userMap.size,
+      completedUsersCount,
+      inProgressUsersCount,
+      notStartedUsersCount,
+      pendingUsersCount: inProgressUsersCount + notStartedUsersCount,
+      pendingUsers,
     };
   });
 

@@ -57,10 +57,16 @@ export async function GET(req: NextRequest) {
     const items = assignments.filter((a) => a.criterion.pillarId === p.id);
     const first = items[0];
 
-    // Tổng hợp tất cả nhân sự tham gia tự đánh giá trong trụ cột này kèm số tiêu chí & trọng số
+    // Tổng hợp tất cả nhân sự tham gia đánh giá trong trụ cột này kèm tiến độ & trọng số
     const assessorSummaryMap = new Map<
       number,
-      { id: number; fullName: string; count: number; weights: Set<number | null> }
+      {
+        id: number;
+        fullName: string;
+        count: number;
+        completedCount: number;
+        weights: Set<number | null>;
+      }
     >();
     let multiAssessorCriteriaCount = 0;
 
@@ -72,9 +78,13 @@ export async function GET(req: NextRequest) {
           id: s.assessorId,
           fullName: s.assessor.fullName,
           count: 0,
+          completedCount: 0,
           weights: new Set<number | null>(),
         };
         cur.count++;
+        if (s.status === "SUBMITTED" || s.status === "PROPOSED_NA") {
+          cur.completedCount++;
+        }
         cur.weights.add(s.weight);
         assessorSummaryMap.set(s.assessorId, cur);
       }
@@ -84,8 +94,11 @@ export async function GET(req: NextRequest) {
       id: x.id,
       fullName: x.fullName,
       count: x.count,
+      completedCount: x.completedCount,
       weight: x.weights.size === 1 ? Array.from(x.weights)[0] : null,
     }));
+
+    const pendingUsersCount = assessors.filter((a) => a.completedCount < a.count).length;
 
     return {
       pillarId: p.id,
@@ -93,6 +106,7 @@ export async function GET(req: NextRequest) {
       pillarName: p.name,
       criteriaCount: items.length,
       multiAssessorCriteriaCount,
+      pendingUsersCount,
       assessors,
       assessor: first?.assessor || null,
       crossChecker: first?.crossChecker || null,

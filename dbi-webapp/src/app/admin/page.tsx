@@ -53,10 +53,12 @@ interface MatrixRow {
   pillarName: string;
   criteriaCount: number;
   multiAssessorCriteriaCount?: number;
+  pendingUsersCount?: number;
   assessors?: Array<{
     id: number;
     fullName: string;
     count: number;
+    completedCount?: number;
     weight: number | null;
   }>;
   assessor?: { fullName: string; department?: { name: string } | null } | null;
@@ -387,6 +389,17 @@ export default function AdminPage() {
                       <TableCell className="py-2 font-semibold text-foreground whitespace-nowrap">
                         <span className="text-blue-700 font-bold">{row.pillarCode}</span> -{" "}
                         {row.pillarName} ({row.criteriaCount})
+                        {row.assessors && row.assessors.length > 0 && (
+                          row.pendingUsersCount && row.pendingUsersCount > 0 ? (
+                            <Badge variant="destructive" className="ml-1.5 text-[10px]">
+                              Còn {row.pendingUsersCount}/{row.assessors.length} chưa xong
+                            </Badge>
+                          ) : (
+                            <Badge variant="success" className="ml-1.5 text-[10px]">
+                              Xong 100%
+                            </Badge>
+                          )
+                        )}
                         {Boolean(row.multiAssessorCriteriaCount) && (
                           <Badge variant="info" className="ml-1.5 text-[10px]">
                             {row.multiAssessorCriteriaCount} đa chấm
@@ -396,15 +409,28 @@ export default function AdminPage() {
                       <TableCell className="py-2">
                         {row.assessors && row.assessors.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
-                            {row.assessors.map((a) => (
-                              <Badge key={a.id} variant="secondary" className="font-normal text-[11px]">
-                                {a.fullName}{" "}
-                                <span className="text-muted-foreground ml-1">
-                                  ({a.count}
-                                  {a.weight ? ` • W=${a.weight}` : ""})
-                                </span>
-                              </Badge>
-                            ))}
+                            {row.assessors.map((a) => {
+                              const done = a.completedCount ?? 0;
+                              const badgeVariant =
+                                done >= a.count
+                                  ? "success"
+                                  : done > 0
+                                  ? "warning"
+                                  : "destructive";
+                              return (
+                                <Badge
+                                  key={a.id}
+                                  variant={badgeVariant}
+                                  className="font-normal text-[11px]"
+                                >
+                                  <span className="font-medium">{a.fullName}</span>
+                                  <span className="ml-1 opacity-85">
+                                    ({done}/{a.count}
+                                    {a.weight ? ` • W=${a.weight}` : ""})
+                                  </span>
+                                </Badge>
+                              );
+                            })}
                           </div>
                         ) : (
                           row.assessor?.fullName || "—"
