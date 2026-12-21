@@ -31,12 +31,27 @@ async function parseTokenBody(req: NextRequest): Promise<Record<string, string>>
   return out;
 }
 
+function extractBasicClientId(req: NextRequest): string | undefined {
+  const authHeader = req.headers.get("authorization");
+  if (!authHeader?.startsWith("Basic ")) return undefined;
+  try {
+    const decoded = Buffer.from(authHeader.slice(6).trim(), "base64").toString("utf8");
+    const sepIndex = decoded.indexOf(":");
+    const rawId = sepIndex >= 0 ? decoded.slice(0, sepIndex) : decoded;
+    return rawId ? decodeURIComponent(rawId) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function POST(req: NextRequest) {
   const body = await parseTokenBody(req);
   const grantType = body.grant_type;
+  const clientIdFromAuth = extractBasicClientId(req);
 
   if (grantType === "authorization_code") {
-    const { code, code_verifier: codeVerifier, redirect_uri: redirectUri, client_id: clientId } = body;
+    const { code, code_verifier: codeVerifier, redirect_uri: redirectUri } = body;
+    const clientId = body.client_id || clientIdFromAuth;
     if (!code || !codeVerifier || !redirectUri || !clientId) {
       return oauthJsonError(
         "invalid_request",

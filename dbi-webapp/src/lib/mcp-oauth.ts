@@ -154,17 +154,23 @@ export async function resolveOAuthClient(
     }
   }
 
-  // Fallback for MCP clients that pass a localhost callback without DCR
+  // Fallback for MCP clients that pass a localhost or known ChatGPT OAuth callback without DCR
   if (redirectUri) {
     try {
       const u = new URL(redirectUri);
-      if (
+      const isLocalhost =
         u.protocol === "http:" &&
-        (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]")
-      ) {
+        (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]");
+      const isChatGptCallback =
+        u.protocol === "https:" &&
+        u.hostname === "chatgpt.com" &&
+        (u.pathname === "/connector_platform_oauth_redirect" ||
+          u.pathname.startsWith("/connector/oauth/"));
+
+      if (isLocalhost || isChatGptCallback) {
         return {
           clientId,
-          clientName: clientId,
+          clientName: isChatGptCallback ? "ChatGPT MCP Connector" : clientId,
           redirectUris: [redirectUri],
         };
       }
